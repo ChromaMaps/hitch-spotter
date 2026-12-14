@@ -17,7 +17,7 @@ function hud(){
   else if(o.d>2.5){ msg='Bring the truck back.'; sub=HAND.on?'Beckon to bring the truck back. Steer with ← → early, while there is room.':'Hold Come back. Steer the ball toward the coupler early, while there is room.'; }
   else if(o.d>.6){ msg='Slow it down and line up.'; sub=HAND.on?'Switch to SLOW: arm out, palm facing the ground.'+(S.easy?'':' Small steering corrections with ← →.'):'Hold Shift for Slow in the last metre. Small steering corrections.'; }
   else { msg='Almost there. Stop when the ball is under the socket.'; sub=HAND.on?'Signal STOP about 30 to 40 cm early (palm to the camera): the driver needs about a second. Hold it 1 s to park.':'Hold Stop for 1 s to have the driver park.'; }
-  $('stLab').textContent=(S.easy?'Easy · ':'')+'Back the truck to the trailer';
+  $('stLab').textContent=S.easy?'Easy: back the truck to the trailer':'Back the truck to the trailer';
   $('stMsg').textContent=msg; $('stSub').textContent=sub;
   $('sTime').textContent=`${S.t.toFixed(1)} s`; $('sSpd').textContent=`${Math.abs(tk.v).toFixed(2)} m/s`; $('sStops').textContent=S.stops; $('sAtt').textContent=S.attempt;
   let dt,ds,col;

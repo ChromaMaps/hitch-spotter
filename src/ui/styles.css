@@ -161,3 +161,78 @@ body.driver-cab:is(.mirror-left,.mirror-right) #cabBezel{border-radius:30px}
 body.driver-cab #driveFrame{display:none}
 #driveBar button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
 @media(max-width:650px){body.driver-cab{--feed-x:3vw;--feed-y:6vh;--feed-scale:.83}body.driver-cab.mirror-left{--feed-x:-4vw;--feed-y:2vh;--feed-scale:.83}body.driver-cab.mirror-right{--feed-x:4vw;--feed-y:2vh;--feed-scale:.83}.cabWheel{bottom:9%}}
+
+/* ================= Refined UI (phase 2.1) =================
+   Type: Barlow Semi Condensed (signage lettering). Panels: coverall slate.
+   Colour carries signal meaning everywhere: teal = come back, amber = slow, red = stop, sky = steering.
+   Hi-vis orange marks what is selected. */
+:root{
+  --panel:rgba(23,33,44,.9); --line:rgba(214,228,240,.13); --ink:#eef2f5; --mute:#9aa8b5;
+  --go:#39c6a5; --steer:#7cc0ff; --slowc:#f4b63a; --stopc:#ff5446; --hivis:#ff8a2b;
+  --ui:"Barlow Semi Condensed",ui-sans-serif,system-ui,sans-serif;
+}
+html,body{font-family:var(--ui);font-size:15px;letter-spacing:.005em}
+button{font-family:var(--ui);font-weight:500}
+kbd{font-family:var(--ui);font-weight:600;font-size:11px;line-height:1;padding:3px 5px 2px;border-radius:5px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-bottom-width:2px;color:var(--mute)}
+
+/* hookup buttons belong to hookup only (this rule used to lose to `#bar .grp`) */
+#bar #hookGrp{display:none} body.hookup #bar #hookGrp{display:flex}
+body.hookup #bar :is(.pad,.tools){display:none}
+
+#bar{left:14px;right:14px;bottom:12px;padding:10px 12px;gap:14px;align-items:center;border-radius:16px}
+/* the signal pad mirrors the keys it maps to */
+#bar .pad{display:grid;grid-template-columns:repeat(3,minmax(0,auto)) 10px auto auto;grid-template-areas:". up . gap slow stop" "left down right gap slow stop";gap:6px}
+#bar .pad button{display:flex;align-items:center;justify-content:center;gap:7px;padding:7px 12px;border-radius:10px;font-size:15px;white-space:nowrap}
+#bar .pad kbd{min-width:20px;text-align:center}
+#bar .pad .steer{border-color:rgba(124,192,255,.28)}
+#bar .pad .go{border-color:rgba(57,198,165,.55);background:rgba(57,198,165,.12);font-weight:600}
+#bar .pad .slow{border-color:rgba(244,182,58,.45);flex-direction:column;gap:4px;padding:6px 16px}
+#bar .pad .stop{border-color:rgba(255,84,70,.6);background:rgba(255,84,70,.12);flex-direction:column;gap:3px;padding:6px 18px;font-weight:700;font-size:16px}
+#bar .pad .oct{width:18px;height:18px;background:var(--stopc);clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+#bar .pad button.held{color:#0e1720}
+#bar .pad .steer.held{background:var(--steer);border-color:var(--steer)}
+#bar .pad .go.held{background:var(--go);border-color:var(--go)}
+#bar .pad .slow.held{background:var(--slowc);border-color:var(--slowc)}
+#bar .pad .stop.held{background:var(--stopc);border-color:var(--stopc);color:#fff}
+#bar .pad .stop.held .oct{background:#fff}
+#bar .pad button.held kbd{color:inherit;border-color:rgba(0,0,0,.25);background:rgba(255,255,255,.25)}
+
+#bar .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#bar .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#bar .seg button{border:0;border-radius:0;padding:7px 12px;background:transparent}
+#bar .seg button+button{border-left:1px solid var(--line)}
+#bar .seg button[aria-pressed=true]{background:rgba(255,138,43,.18);color:#ffd2ad;box-shadow:inset 0 -2px 0 var(--hivis)}
+#bar .tog{display:inline-flex;align-items:center;gap:7px}
+#bar .tog::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute)}
+#bar .tog.on{background:rgba(255,138,43,.14);border-color:rgba(255,138,43,.55)}
+#bar .tog.on::before{background:var(--hivis);border-color:var(--hivis)}
+#bar .more{position:relative}
+#moreMenu{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;flex-direction:column;gap:4px;padding:6px;min-width:160px;border-radius:12px}
+#moreMenu[hidden]{display:none}
+#moreMenu button{text-align:left;border-color:transparent;background:transparent}
+#moreMenu button:hover{background:rgba(255,255,255,.09)}
+#bar button:focus-visible,#moreMenu button:focus-visible{outline:2px solid var(--hivis);outline-offset:2px}
+
+/* hookup action bar */
+#hookGrp{flex-wrap:wrap;gap:6px}
+#hookGrp button{display:inline-flex;align-items:center;gap:6px}
+#hookGrp button.on{background:rgba(57,198,165,.16);border-color:rgba(57,198,165,.6)}
+#hookGrp button.sel{background:rgba(244,182,58,.2);border-color:var(--slowc)}
+
+/* the side panel and stage sit above the bar's new height */
+#side{bottom:120px}
+#cam{bottom:120px}
+@media (max-width:1100px){
+  #bar{flex-wrap:wrap;justify-content:center}
+  #bar .sp{display:none}
+  #bar .tools{justify-content:center;width:100%}
+  #side{bottom:200px}
+}
+@media (max-width:640px){
+  #bar .pad{grid-template-areas:". up . gap slow" "left down right gap stop";grid-template-columns:repeat(3,auto) 4px auto}
+  #bar .pad button{padding:6px 8px;font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* sentence-case panel labels instead of tracked capitals */
+#stage .lab,#side h2,.modal h3{text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--mute)}
+#stage .msg{font-size:19px;font-weight:700}

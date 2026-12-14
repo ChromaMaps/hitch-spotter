@@ -61,8 +61,8 @@ function noiseTex(base, vary, n = 256, speck = 0) {
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-const grassT = noiseTex('#6aa548', .22, 256, .05); grassT.repeat.set(60, 60);
-const gravelT = noiseTex('#a69f8f', .28, 256, .12); gravelT.repeat.set(14.5 / 2, 25 / 2);
+const grassT = noiseTex('#8cb565', .16, 256, .05); grassT.repeat.set(60, 60);
+const gravelT = noiseTex('#b5ad9c', .24, 256, .12); gravelT.repeat.set(14.5 / 2, 25 / 2);
 const grass = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshLambertMaterial({ map: grassT }));
 grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
 const pad = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 25), new THREE.MeshLambertMaterial({ map: gravelT }));
@@ -90,13 +90,13 @@ const limbMats = {}, limbMat = c => limbMats[c] ||= new THREE.MeshStandardMateri
 const limbs = [];
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function drawLimbs(list) {
-  while (limbs.length < list.length) { const c = new THREE.Mesh(limbGeo), j = new THREE.Mesh(jointGeo); c.castShadow = j.castShadow = true; scene.add(c, j); limbs.push({ c, j }); }
+  while (limbs.length < list.length) { const c = new THREE.Mesh(limbGeo), j = new THREE.Mesh(jointGeo), j0 = new THREE.Mesh(jointGeo); c.castShadow = j.castShadow = true; scene.add(c, j, j0); limbs.push({ c, j, j0 }); }
   limbs.forEach((l, i) => {
-    const L = list[i]; l.c.visible = l.j.visible = !!L; if (!L) return;
+    const L = list[i]; l.c.visible = l.j.visible = l.j0.visible = !!L; if (!L) return;
     _a.set(L.a[0], L.a[2], L.a[1]); _b.set(L.b[0], L.b[2], L.b[1]); _d.subVectors(_b, _a); const n = _d.length();
-    l.c.material = l.j.material = limbMat(L.col);
+    l.c.material = l.j.material = l.j0.material = limbMat(L.col);
     l.c.position.addVectors(_a, _b).multiplyScalar(.5); l.c.scale.set(L.w, n, L.w); l.c.quaternion.setFromUnitVectors(UP, _d.normalize());
-    l.j.position.copy(_b); l.j.scale.setScalar(L.w * 1.08);
+    l.j.position.copy(_b); l.j.scale.setScalar(L.w); l.j0.position.copy(_a); l.j0.scale.setScalar(L.w);   // rounded ends
   });
 }
 // spotter arms in POV: the same joint maths as the old renderer, as limbs
@@ -107,7 +107,6 @@ function armLimbs(base, side, j, out) {
   const el = AF.mul(up, AF.mul(AF.T(0, 0, -0.29), AF.Ry(-j.elbow)));
   const wr = AF.mul(el, AF.mul(AF.T(0, 0, -0.27), AF.mul(AF.Ry(-j.wrist), AF.Rz(sg * j.palm))));
   const P = (m, x, y, z) => AF.ap(m, x, y, z);
-  out.push({ a: P(up, 0, 0, 0), b: P(el, 0, 0, 0), w: .052, col: '#ff7a1a' });
   out.push({ a: P(el, 0, 0, 0), b: P(wr, 0, 0, 0), w: .055, col: '#3b4048' });
   out.push({ a: P(wr, 0, 0, 0), b: P(wr, .03, 0, -.13), w: .05, col: '#e8c33a' });
 }
@@ -218,6 +217,11 @@ function makeRT(w, h) {
 const RT = { rear: makeRT(320, 96), left: makeRT(320, 480), right: makeRT(320, 480), back: makeRT(640, 360) };
 const MIR = truck.mirrors;
 for (const k of ['rear', 'left', 'right', 'back']) { MIR[k].material.map = RT[k].texture; MIR[k].material.color.set('#ffffff'); MIR[k].material.needsUpdate = true; }
+// outside the cab the mirrors are not rendered live: show them as plain mirror glass
+const idleMirror = new THREE.MeshStandardMaterial({ color: '#a9bccb', roughness: 0.12, metalness: 0.9 });
+const liveMirror = {}; for (const k of ['rear', 'left', 'right']) liveMirror[k] = MIR[k].material;
+let mirrorsLive = null;
+function setMirrorsLive(on) { if (on === mirrorsLive) return; mirrorsLive = on; for (const k in liveMirror) MIR[k].material = on ? liveMirror[k] : idleMirror; }
 const hudC = document.createElement('canvas'); hudC.width = 640; hudC.height = 360; const hud = hudC.getContext('2d');
 const hudT = new THREE.CanvasTexture(hudC); hudT.colorSpace = THREE.SRGBColorSpace;
 MIR.backHud.material.map = hudT; MIR.backHud.material.needsUpdate = true;
@@ -292,6 +296,7 @@ function render(dt) {
   const fp = [];
   let centreX = view3Centre(), centreY = null;
   driver.root.visible = kind !== 'cab';
+  setMirrorsLive(kind === 'cab');
   if (kind === 'cab') { cabCamera(dt, G.drivePerspective); renderMirrors(); centreX = w / 2; }
   else {
     MIR.back.visible = MIR.backHud.visible = false;
@@ -301,7 +306,7 @@ function render(dt) {
     else legacyCamera(dt);
   }
   // first-person hands
-  if (kind === 'pov' && hookOn()) fp.push(...hookHandLimbs(dt, performance.now() / 1000));
+  if (kind === 'pov' && hookOn()) fp.push(...hookHandLimbs(dt, performance.now() / 1000).filter(L => L.col !== '#ff7a1a'));   // forearms and gloves; upper arms would fill the screen
   else if (kind === 'pov') {
     const yaw = Math.atan2(V3.look[1] - V3.eye[1], V3.look[0] - V3.eye[0]);
     const hf = 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * w / h);
@@ -310,6 +315,9 @@ function render(dt) {
     armLimbs(base, 'R', ARMS.R, fp); armLimbs(base, 'L', ARMS.L, fp);
   }
   drawLimbs(fp);
+  if (WORLD.debugCam) {                                                       // fixed camera for tools/look.mjs screenshots
+    const d = WORLD.debugCam; camera.position.set(...d.eye); camera.up.set(0, 1, 0); camera.lookAt(...d.look); camera.fov = 40; centreX = w / 2; centreY = null;
+  }
   camera.updateProjectionMatrix();
   const e = camera.projectionMatrix.elements;
   e[8] = -(centreX / w * 2 - 1); if (centreY != null) e[9] = centreY / h * 2 - 1;
@@ -352,5 +360,5 @@ function hotspotScreen(s) {
   return q ? [q[0], q[1], 1] : null;
 }
 
-export const WORLD = { ready: true, render, overlay, hotspotScreen, AI, scene, camera, renderer, truck, spotter,
+export const WORLD = { ready: true, debugCam: null, render, overlay, hotspotScreen, AI, scene, camera, renderer, truck, spotter,
   get kind() { return kind; }, toggleAI() { showAI = !showAI; return showAI; } };

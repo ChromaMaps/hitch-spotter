@@ -64,22 +64,22 @@
 <nav id="driveBar" class="panel ui" aria-label="Driver mode controls"><strong id="driveLabel">Backup camera</strong><button id="cabLeft" type="button" title="Glance left (Q)">Left mirror</button><button id="cabDash" type="button" title="Look at the dash screen (C)">Dash</button><button id="cabRight" type="button" title="Glance right (E)">Right mirror</button><button id="cabRear" class="sw3only" type="button" title="Look back over your shoulder (X)">Look back</button><button id="headBtn" class="sw3only" type="button" aria-pressed="false" title="Webcam head tracking (T). Z recentres.">Head track</button><button id="aiBtn" class="sw3only" type="button" aria-pressed="true" title="Show what the spotter is signalling">Spotter cue</button><button id="driveView" type="button">Next view (V)</button><button id="driveRestart" type="button">Restart</button><button id="driveExit" type="button">Exit</button></nav>
 <div id="driveKeys" class="panel ui">↓ Reverse · ← → Steer · ↑ Pull ahead · Shift Slow · Space Park · Q / C / E / X Look · T Head track · V View</div>
 <div id="bar" class="panel ui">
-  <div class="grp"><span class="lbl">Signal</span>
-    <button class="sig" data-sig="left" title="Hold ← or A">◀ Hitch left</button>
-    <button class="sig" data-sig="back" title="Hold ↓ or S, or beckon at the camera">Come back</button>
-    <button class="sig" data-sig="slow" title="Hold Shift">Slow</button>
-    <button class="sig" data-sig="right" title="Hold → or D">Hitch right ▶</button>
-    <button class="sig" data-sig="fwd" title="Hold ↑ or W">Pull ahead</button>
-    <button class="sig stop" data-sig="stop" title="Hold Space">■ Stop</button>
+  <div class="pad" role="group" aria-label="Signals to the driver (hold)">
+    <button class="sig steer" data-sig="fwd" style="grid-area:up" title="Hold ↑ or W"><kbd>↑</kbd>Pull ahead</button>
+    <button class="sig steer" data-sig="left" style="grid-area:left" title="Hold ← or A"><kbd>←</kbd>Hitch left</button>
+    <button class="sig go" data-sig="back" style="grid-area:down" title="Hold ↓ or S, or beckon at the camera"><kbd>↓</kbd>Come back</button>
+    <button class="sig steer" data-sig="right" style="grid-area:right" title="Hold → or D">Hitch right<kbd>→</kbd></button>
+    <button class="sig slow" data-sig="slow" style="grid-area:slow" title="Hold Shift"><kbd>Shift</kbd>Slow</button>
+    <button class="sig stop" data-sig="stop" style="grid-area:stop" title="Hold Space. Hold 1 s at the trailer to park"><span class="oct" aria-hidden="true"></span>Stop<kbd>Space</kbd></button>
   </div>
-  <div class="grp" id="hookGrp"><span class="lbl">Hookup</span>
-    <button id="hkDown" data-act="down" title="Hold J: crank the jack (lowers the tongue, then lifts the foot)">▼ Crank jack <kbd>J</kbd></button>
-    <button id="hkUp" data-act="up" title="Hold K: crank the other way">▲ <kbd>K</kbd></button>
+  <div class="grp" id="hookGrp" role="group" aria-label="Hookup">
+    <button id="hkDown" data-act="down" title="Hold J: crank the jack (lowers the tongue, then lifts the foot)">Crank down <kbd>J</kbd></button>
+    <button id="hkUp" data-act="up" title="Hold K: crank the other way">Crank up <kbd>K</kbd></button>
     <button id="hkLatch" data-act="latch">Latch <kbd>L</kbd></button>
     <button id="hkPin" data-act="pin">Pin <kbd>P</kbd></button>
     <button id="hkStow" data-act="stow">Stow jack <kbd>T</kbd></button>
-    <button id="hkChainD" data-act="chainD">Driver chain</button>
-    <button id="hkChainP" data-act="chainP">Passenger chain</button>
+    <button id="hkChainD" data-act="chainD">Driver chain <kbd>1</kbd></button>
+    <button id="hkChainP" data-act="chainP">Passenger chain <kbd>2</kbd></button>
     <button id="hkInspect" data-act="inspect">Receiver pin <kbd>I</kbd></button>
     <button id="hkCord" data-act="cord">Cord <kbd>C</kbd></button>
     <button id="hkLights" data-act="lights">Light check <kbd>B</kbd></button>
@@ -87,14 +87,24 @@
     <button id="hookGuide" type="button" aria-pressed="true" hidden>Guide: On</button>
   </div>
   <span class="sp"></span>
-  <button id="viewBtn" title="V: top view, spotter POV, or 3D orbit">View: Top</button>
-  <button id="camBtn" title="Use hand signals from your webcam">Camera</button>
-  <button id="easyBtn" title="E: truck starts lined up straight">Easy</button>
-  <button id="guideBtn" class="on" title="G">Ball path</button>
-  <button id="sameBtn" title="R">Restart</button>
-  <button id="newBtn" title="N">New setup</button>
-  <button id="cleanBtn" title="H">Hide</button>
-  <button id="helpBtn">Help</button>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="View (V)">
+      <button data-view="top" aria-pressed="true">Top</button><button data-view="pov" aria-pressed="false">Spotter</button><button data-view="chase" aria-pressed="false">3D</button>
+    </div>
+    <button id="viewBtn" hidden>View: Top</button>
+    <button id="easyBtn" class="tog" title="E: truck starts lined up straight">Easy</button>
+    <button id="guideBtn" class="tog on" title="G: show the ball's path">Ball path</button>
+    <button id="camBtn" class="tog" title="Use hand signals from your webcam">Camera</button>
+    <button id="sameBtn" title="R: start this setup again">Restart</button>
+    <div class="more">
+      <button id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu" title="More">More</button>
+      <div id="moreMenu" class="panel" hidden>
+        <button id="newBtn" title="N">New setup</button>
+        <button id="cleanBtn" title="H">Hide controls</button>
+        <button id="helpBtn">Help</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div id="toast" class="panel"></div>
