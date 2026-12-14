@@ -1,4 +1,4 @@
-// Vendored from github.com/PictoMaps/slope-walk src/crew.js @ 61854da. Do not edit here: change Slope Walk, then re-copy.
+// Vendored from github.com/ChromaMaps/slopewalk src/crew.js @ 61854da. Do not edit here: change Slope Walk, then re-copy.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
