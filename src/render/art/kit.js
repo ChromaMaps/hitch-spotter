@@ -1,0 +1,81 @@
+// Shared look for the phase 2 models: a smooth, simplified style.
+// Solid colours with a little roughness, rounded edges, no photo textures.
+// Every model is built in code from these helpers, in metres.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const cache = new Map();
+/** Standard material, cached by its settings. */
+export function mat(color, { rough = 0.62, metal = 0, emissive = null, opacity = 1, side = THREE.FrontSide } = {}) {
+  const key = [color, rough, metal, emissive, opacity, side].join('|');
+  if (cache.has(key)) return cache.get(key);
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, side });
+  if (emissive) { m.emissive.set(emissive); m.emissiveIntensity = 1; }
+  if (opacity < 1) { m.transparent = true; m.opacity = opacity; m.depthWrite = false; }
+  cache.set(key, m);
+  return m;
+}
+/** A material of its own (for parts whose colour or glow changes at run time). */
+export const ownMat = (color, o = {}) => { const m = mat(color, o).clone(); return m; };
+
+export const PAL = {
+  paint: '#c8402e', paintDark: '#a83526', trim: '#24282d', chrome: '#c4cad0', steel: '#59636e', steelDark: '#3d454e',
+  tire: '#1c1e21', rim: '#9aa3ab', liner: '#2c2f34', glass: '#8fb2c6', seat: '#33373d', dash: '#2a2d32',
+  lampRed: '#7a1d1a', lampRedOn: '#ff3b2f', lampWhite: '#d9d9d2', amber: '#e5a12d', amberOn: '#ffc94a',
+  yellow: '#f0b42e', red: '#cf3429', wood: '#b98652', woodDark: '#a5743f', atv: '#4f9a3a',
+  coverall: '#2d4a6e', vest: '#ff7a1a', vestLime: '#c8e63a', reflect: '#e9eef0', skin: '#d9a07a', glove: '#e5bf3a', boot: '#4a3628',
+};
+
+/** Rounded box from its min/max corners. */
+export function rbox(x0, x1, y0, y1, z0, z1, material, r = 0.03, seg = 2) {
+  const w = x1 - x0, h = y1 - y0, d = z1 - z0;
+  const g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+  const m = new THREE.Mesh(g, material);
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+/** Cylinder between two points. */
+export function tube(a, b, r, material, seg = 12) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), n = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, n, seg), material);
+  m.position.copy(A).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+/** Side profile (x forward, y up) extruded across z, centred on z = zc. */
+export function profile(points, depth, zc, material, bevel = 0.025) {
+  const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(s, { depth: depth - 2 * bevel, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 10 });
+  g.translate(0, 0, zc - (depth - 2 * bevel) / 2);
+  const m = new THREE.Mesh(g, material);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+/** Arc points (for wheel arches in profiles), from angle a0 to a1 (radians). */
+export function arc(cx, cy, r, a0, a1, n = 10) {
+  const p = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; p.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+  return p;
+}
+/** A tire with a rim; axis along z. */
+export function wheel(r = 0.4, w = 0.28, rimColor = PAL.rim) {
+  const g = new THREE.Group();
+  const prof = [];
+  const rr = r * 0.62;
+  for (const [x, y] of [[rr, -w / 2], [r - 0.05, -w / 2], [r - 0.012, -w / 2 + 0.035], [r, -w / 2 + 0.07], [r, w / 2 - 0.07], [r - 0.012, w / 2 - 0.035], [r - 0.05, w / 2], [rr, w / 2]]) prof.push(new THREE.Vector2(x, y));
+  const tire = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), mat(PAL.tire, { rough: 0.92 }));
+  tire.rotation.x = Math.PI / 2; tire.castShadow = true; g.add(tire);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, w * 0.82, 24), mat(rimColor, { rough: 0.35, metal: 0.6 }));
+  rim.rotation.x = Math.PI / 2; g.add(rim);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.35, rr * 0.4, w * 0.9, 12), mat(PAL.steelDark, { rough: 0.4, metal: 0.5 }));
+  hub.rotation.x = Math.PI / 2; g.add(hub);
+  for (let i = 0; i < 6; i++) {                      // spokes, so a turning wheel reads as turning
+    const a = i / 6 * Math.PI * 2, s = new THREE.Mesh(new THREE.BoxGeometry(rr * 0.9, 0.04, w * 0.84), mat(PAL.steelDark, { rough: 0.5, metal: 0.4 }));
+    s.position.set(Math.cos(a) * rr * 0.5, Math.sin(a) * rr * 0.5, 0); s.rotation.z = a; g.add(s);
+  }
+  return g;
+}
+/** Mark every mesh in a group as shadow-casting. */
+export function shadows(obj) { obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }

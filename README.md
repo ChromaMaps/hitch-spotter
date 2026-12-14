@@ -37,7 +37,7 @@ src/
   input/           keys, webcam hand signals (beckon engine), webcam head tracking
   render/
     world.js       Three.js renderer for every view
-    vendor/crew.js Slope Walk truck and crew models (copied, do not edit here)
+    art/           the models: truck, trailer, worker, props (smooth low-poly, built in code)
     legacy3d.js, top2d.js   old voxel WebGL and 2D canvas: fallback if the world renderer can't start
     models.js      box models for the trailer, props and hookup parts
   ui/              panels, coaching, result card, start screen, styles.css
@@ -55,12 +55,12 @@ Every push to `main` runs lint, the sim import check and the Playwright tests, t
 
 ## Roadmap
 
-1. **Repo and one renderer** (this release): modules, tests, Pages; every view drawn by `world.js`.
-2. **New look:** smooth low-poly glTF truck, trailer and a rigged worker; soft light.
+1. **Repo and one renderer** (done): modules, tests, Pages; every view drawn by `world.js`.
+2. **New look** (this release): smooth low-poly truck, trailer and posable worker built in `src/render/art/`; soft light. Each spotter signal reads in the left mirror (`tests/mirror.spec.js`).
 3. **Feel and trailer backing:** suspension, gamepad, mirror zoom, hitch-view camera; trailer-backing exercises.
 4. **Webcam everywhere:** hand grab, crank and pinch for hookup; optional two-hand steering.
 5. **Change a tire, scoring:** tire checklist on the hookup engine, scenarios, replay.
 
 ## Credits
 
-Truck, trailer and crew models, mirror and head-tracking code from [Slope Walk](https://github.com/ChromaMaps/slopewalk). Hand and face tracking by [MediaPipe](https://developers.google.com/mediapipe). 3D by [three.js](https://threejs.org).
+Mirror and head-tracking code adapted from [Slope Walk](https://github.com/ChromaMaps/slopewalk). Hand and face tracking by [MediaPipe](https://developers.google.com/mediapipe). 3D by [three.js](https://threejs.org).

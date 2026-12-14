@@ -2,7 +2,7 @@ import globals from 'globals';
 
 // Catches what a split like this breaks: undefined names, assigning to imports, unused imports.
 export default [
-  { ignores: ['dist/**', 'dist-single/**', 'src/render/vendor/**', 'node_modules/**', 'legacy/**'] },
+  { ignores: ['dist/**', 'dist-single/**', 'node_modules/**', 'legacy/**'] },
   {
     files: ['**/*.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.browser, ...globals.node } },

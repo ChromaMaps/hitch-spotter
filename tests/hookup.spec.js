@@ -34,6 +34,9 @@ test('full hookup in order passes', async ({ page }) => {
   await page.waitForTimeout(3900);                 // the light check runs on a real-time timer
   await act(page, 'finish');
   await expect(page.locator('#resH')).toContainText('Hooked up and ready to tow');
+  await page.evaluate(() => { document.getElementById('result').style.display = 'none'; window.__hitch.setHookAngle('close'); });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/hookup-done.png' });
   const h = await page.evaluate(() => window.__hitch.hook());
   expect(h.errs).toEqual({});
   expect(errors).toEqual([]);
