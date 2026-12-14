@@ -19,7 +19,7 @@ const STEPS=[
   {k:'cord',   t:'Plug in the light cord, clear of the chains', req:true},
   {k:'lights', t:'Light check with the driver', req:true},
 ];
-const LOOP={D:[-1.31,-0.32,0.50], P:[-1.31,0.32,0.50]}, SOCKET=[-1.34,-0.62,0.66];
+const LOOP={D:[-1.26,-0.036,0.415], P:[-1.26,0.036,0.415]}, SOCKET=[-1.344,-0.28,0.58];   // chain loops under the receiver; 7-way socket face in the bumper
 // truck-frame point -> trailer-frame point (both on the ground plane), z adjusted for truck squat
 
 export { D2R, clamp, lerp, TK, TR, DRV, PASS, SIGS, SPOT, HK, STEPS, LOOP, SOCKET };

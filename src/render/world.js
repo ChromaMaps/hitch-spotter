@@ -99,6 +99,39 @@ function drawLimbs(list) {
     l.j.position.copy(_b); l.j.scale.setScalar(L.w); l.j0.position.copy(_a); l.j0.scale.setScalar(L.w);   // rounded ends
   });
 }
+// first-person gloves: leather work gloves posed from the wrist→fingertip limb (x forward, y back of hand, z right)
+const GLOVE_COL = '#e8c33a';
+function makeGlove(thumbSide) {
+  const g = new THREE.Group(), L = new THREE.MeshStandardMaterial({ color: '#d4ad5a', roughness: 0.88 }), C = new THREE.MeshStandardMaterial({ color: '#b07f35', roughness: 0.9 });
+  const cap = (a, b, r, m) => { const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])), 4, 10), m);
+    c.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); c.quaternion.setFromUnitVectors(UP, new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize()); g.add(c); };
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.06, 18, 1, true), C); cuff.material.side = THREE.DoubleSide; cuff.rotation.z = -Math.PI / 2; cuff.position.x = 0.0; g.add(cuff);
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), L); palm.scale.set(0.058, 0.022, 0.045); palm.position.set(0.07, 0, 0); g.add(palm);
+  cap([0.03, 0, 0], [0.04, 0, 0], 0.03, L);                                                   // wrist
+  [-0.03, -0.01, 0.01, 0.03].forEach((z, i) => {                                               // fingers, slightly curled
+    const len = [0.055, 0.068, 0.065, 0.05][thumbSide < 0 ? 3 - i : i], zz = z * -thumbSide;
+    cap([0.118, 0.004, zz], [0.118 + len * 0.8, -0.012, zz * 1.08], 0.0105, L);
+    cap([0.118 + len * 0.8, -0.012, zz * 1.08], [0.118 + len * 1.05, -0.032, zz * 1.1], 0.0098, L);
+  });
+  cap([0.05, -0.012, thumbSide * 0.038], [0.095, -0.022, thumbSide * 0.068], 0.013, L);          // thumb
+  cap([0.095, -0.022, thumbSide * 0.068], [0.125, -0.03, thumbSide * 0.07], 0.012, L);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scene.add(g); g.visible = false;
+  return g;
+}
+const gloves = { R: makeGlove(-1), L: makeGlove(1) };
+const _f = new THREE.Vector3(), _n = new THREE.Vector3(), _sd = new THREE.Vector3(), _bm = new THREE.Matrix4();
+function poseGloves(list) {
+  gloves.R.visible = gloves.L.visible = false;
+  for (const L of list) {
+    const g = gloves[L.side || 'R']; g.visible = true;
+    _a.set(L.a[0], L.a[2], L.a[1]); _b.set(L.b[0], L.b[2], L.b[1]); _f.subVectors(_b, _a).normalize();
+    if (L.n) _n.set(L.n[0], L.n[2], L.n[1]); else _n.copy(UP);
+    _n.addScaledVector(_f, -_n.dot(_f)); if (_n.lengthSq() < 1e-6) _n.set(1, 0, 0).addScaledVector(_f, -_f.x); _n.normalize();
+    _sd.crossVectors(_f, _n);
+    g.quaternion.setFromRotationMatrix(_bm.makeBasis(_f, _n, _sd)); g.position.copy(_a);
+  }
+}
 // spotter arms in POV: the same joint maths as the old renderer, as limbs
 function armLimbs(base, side, j, out) {
   const sg = side === 'R' ? 1 : -1;
@@ -108,7 +141,7 @@ function armLimbs(base, side, j, out) {
   const wr = AF.mul(el, AF.mul(AF.T(0, 0, -0.27), AF.mul(AF.Ry(-j.wrist), AF.Rz(sg * j.palm))));
   const P = (m, x, y, z) => AF.ap(m, x, y, z);
   out.push({ a: P(el, 0, 0, 0), b: P(wr, 0, 0, 0), w: .055, col: '#3b4048' });
-  out.push({ a: P(wr, 0, 0, 0), b: P(wr, .03, 0, -.13), w: .05, col: '#e8c33a' });
+  out.push({ a: P(wr, 0, 0, 0), b: P(wr, .03, 0, -.13), w: .05, col: '#e8c33a', side, n: AF.ap(wr, sg, 0, 0).map((v, i) => v - P(wr, 0, 0, 0)[i]) });
 }
 
 // ---------- marker ring on the coupler ----------
@@ -120,11 +153,11 @@ const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
 function poseScene(dt, kind) {
   const tk = S.tk, tr = S.tr, g = hookGeom(), t = performance.now() / 1000, dyn = { ...vehicleDyn(), lamp: s => lamp(s) };
   truck.root.position.set(tk.x, hookOn() ? g.tz : 0, tk.y); truck.root.rotation.y = -tk.th;
-  truck.update(dt, { speed: tk.v, steer: tk.d, inCab: kind === 'cab', dyn });
+  truck.update(dt, { speed: tk.v, steer: tk.d, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
   driver.update(dt, 'sit', t);
   trailer.root.position.set(tr.x, 0, tr.y); trailer.root.rotation.y = -tr.ph;
-  const ends = hookOn() ? { D: tk2tr(LOOP.D, g.tz), P: tk2tr(LOOP.P, g.tz), S: tk2tr(SOCKET, g.tz) } : null;
-  trailer.update(S.hook, g, ends, lamp);
+  const ends = hookOn() ? { D: tk2tr(LOOP.D, g.tz), P: tk2tr(LOOP.P, g.tz), S: tk2tr(SOCKET, g.tz), S2: tk2tr([SOCKET[0] - 0.12, SOCKET[1], SOCKET[2]], g.tz) } : null;
+  trailer.update(S.hook, g, ends, lamp, dt);
   const sp = spotterPose();
   spotter.root.position.set(sp.x, 0, sp.y); spotter.root.rotation.y = -sp.th;
   spotter.root.visible = kind !== 'pov' && kind !== 'hookorbit';   // during hookup the player is the spotter, beside the tongue
@@ -314,7 +347,7 @@ function render(dt) {
     const base = poseM({ x: V3.eye[0], y: V3.eye[1], th: yaw + shift });
     armLimbs(base, 'R', ARMS.R, fp); armLimbs(base, 'L', ARMS.L, fp);
   }
-  drawLimbs(fp);
+  drawLimbs(fp.filter(L => L.col !== GLOVE_COL)); poseGloves(fp.filter(L => L.col === GLOVE_COL));
   if (WORLD.debugCam) {                                                       // fixed camera for tools/look.mjs screenshots
     const d = WORLD.debugCam; camera.position.set(...d.eye); camera.up.set(0, 1, 0); camera.lookAt(...d.look); camera.fov = 40; centreX = w / 2; centreY = null;
   }

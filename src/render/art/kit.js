@@ -80,3 +80,43 @@ export function wheel(r = 0.4, w = 0.28, rimColor = PAL.rim) {
 }
 /** Mark every mesh in a group as shadow-casting. */
 export function shadows(obj) { obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }
+/** Rounded box from point a to point b (length along a→b), w wide and h tall. */
+export function beam(a, b, w, h, material, r = 0.008) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), n = d.length();
+  const m = new THREE.Mesh(new RoundedBoxGeometry(n, h, w, 2, Math.min(r, h / 2.01, w / 2.01)), material);
+  m.position.copy(A).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+/** Flat plate from a top-view outline [[x, z], ...] between heights y0 and y1; holes are outlines too. */
+export function plate(points, y0, y1, material, holes = [], bevel = 0.002) {
+  const s = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, z)));
+  for (const h of holes) s.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, z))));
+  const t = y1 - y0, g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, t - 2 * bevel), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 16 });
+  g.rotateX(Math.PI / 2); g.translate(0, y1 - bevel, 0);
+  const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true;
+  return m;
+}
+/** Side plate from a side-view outline [[x, y], ...], between z0 and z1, with optional holes. */
+export function sidePlate(points, z0, z1, material, holes = [], bevel = 0.002) {
+  const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  for (const h of holes) s.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, z1 - z0 - 2 * bevel), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 16 });
+  g.translate(0, 0, z0 + bevel);
+  const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true;
+  return m;
+}
+/** Circle outline (for plate holes and round plates). */
+export const circle = (cx, cy, r, n = 20) => Array.from({ length: n }, (_, i) => [cx + Math.cos(-i / n * Math.PI * 2) * r, cy + Math.sin(-i / n * Math.PI * 2) * r]);
+/** Hex nut or bolt head; axis along y, centred at the origin. */
+export function hex(r, h, material) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 6), material);
+  m.castShadow = true; return m;
+}
+/** Wire bent along a path of points (pins, clips, hooks). */
+export function wire(points, r, material, seg = 32) {
+  const c = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(c, seg, r, 8), material); m.castShadow = true;
+  return m;
+}

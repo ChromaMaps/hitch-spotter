@@ -29,8 +29,8 @@ function hookHandLimbs(dt,t){
     let target=idle;
     if(crank&&side==='R'){
       const ph=h.crankPh, p=crank.p;
-      const d=toWorld([p[0],p[1]],S.tr.ph,0.07*Math.cos(ph),0.028*Math.sin(ph)-0.02);
-      target=[d[0],d[1],p[2]-0.04];
+      const d=toWorld([p[0],p[1]],S.tr.ph,0.13*Math.cos(ph),0.0);   // side-wind crank: the grip circles in the tongue's vertical plane
+      target=[d[0],d[1],p[2]+0.13*Math.sin(ph)];
     } else if(reach>0&&cue.side===side&&S.state==='hookup') target=idle.map((v,i)=>lerp(v,cue.p[i],reach));
     else if(selected&&side===(h.sel==='D'?'L':'R')) target=selected.p;
     const delta=sub(target,shoulder), len=Math.hypot(...delta);
@@ -40,7 +40,7 @@ function hookHandLimbs(dt,t){
     const elbow=add(add(add(shoulder,sub(hand,shoulder),0.46),r,sign*0.10),[0,0,-0.13]);
     const wrist=add(hand,sub(elbow,hand),0.19);
     limb(shoulder,elbow,0.046,VEST); limb(elbow,wrist,0.040,SHIRT);
-    limb(wrist,add(hand,norm(sub(hand,elbow)),0.038),0.051,GLOVE);
+    limb(wrist,add(hand,norm(sub(hand,elbow)),0.038),0.051,GLOVE); if(out.at(-1)?.col===GLOVE) out.at(-1).side=side;
   }
   return out;
 }

@@ -4,17 +4,35 @@
 // Local frame = the sim's trailer frame: origin on the ground under the coupler, +X toward the
 // truck, +Y up, +Z right. The tongue drops about the axle as the jack is cranked, as in the sim.
 import * as THREE from 'three';
-import { mat, ownMat, PAL, rbox, tube, wheel, shadows } from './kit.js';
+import { mat, ownMat, PAL, rbox, tube, wheel, shadows, beam, plate, sidePlate, profile, circle, hex, wire } from './kit.js';
 import { TR } from '../../sim/constants.js';
 
 const AXLE = TR.axle;            // -3.75
-const JY = 0.34;                 // jack on the right (passenger) side of the tongue
+// Hookup hardware, in the trailer frame (x toward the truck, y up, z right). Real sizes: 3x2" tongue rails,
+// 2-5/16" coupler, 2000 lb swivel jack, 1/4" chain with grab hooks, 7-way RV plug.
+const SOCK_Y = 0.67;             // coupler ball-socket centre; on the 0.57 m ball once the tongue has dropped HK.SEAT
+const RAIL_Y0 = 0.582, RAIL_Y1 = 0.45;   // tongue rail centre height at the apex (x -0.08) and at the frame (x -1.38)
+const rail = { z: x => 0.03 + 0.77 * (-0.08 - x) / 1.3, y: x => RAIL_Y0 + (RAIL_Y1 - RAIL_Y0) * (-0.08 - x) / 1.3 };
+const JX = -0.5, JY = 0.34, PIV_Y = rail.y(-0.5);   // jack on the passenger rail, swivels about z
+const CH_X = -0.42;              // safety-chain anchors under the rails
+const CORD_E = [-0.34, -0.17, 0.51], PLUG_H = [-0.9, -0.585, 0.5];   // cord leaves the rail here; plug holder
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+
+// grab hook with an eye at the origin, the bend about 5 cm along +x (its hook opens downward)
+function makeHook(m) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.004, 6, 12), m));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.008, 0, 0), V(0.035, 0, 0), V(0.055, -0.006, 0), V(0.062, -0.022, 0), V(0.05, -0.036, 0), V(0.032, -0.03, 0), V(0.028, -0.018, 0)]), 20, 0.0065, 8), m));
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
 
 export function makeTrailer() {
   const root = new THREE.Group(); root.name = 'trailer';
   const body = new THREE.Group(); root.add(body);          // pitched about the axle by the tongue drop
   const S1 = mat(PAL.steel, { rough: 0.5, metal: 0.35 }), S2 = mat(PAL.steelDark, { rough: 0.55, metal: 0.3 });
-  const W1 = mat(PAL.wood, { rough: 0.85 }), W2 = mat(PAL.woodDark, { rough: 0.85 }), Y = mat(PAL.yellow, { rough: 0.5 });
+  const W1 = mat(PAL.wood, { rough: 0.85 }), W2 = mat(PAL.woodDark, { rough: 0.85 });
 
   // ---- frame, deck, rails ----
   for (const z of [-0.8, 0.8]) body.add(rbox(-5.45, -1.35, 0.3, 0.5, z - 0.05, z + 0.05, S2, 0.02));
@@ -37,28 +55,79 @@ export function makeTrailer() {
   // ---- tail lights ----
   const tail = {};
   for (const s of [-1, 1]) { tail[s] = rbox(-5.6, -5.55, 0.66, 0.74, s * 0.72, s * 0.94, ownMat(PAL.lampRed, { rough: 0.3 }), 0.02); body.add(tail[s]); }
-  // ---- A-frame tongue and coupler ----
-  for (const s of [-1, 1]) body.add(tube([-0.28, 0.46, s * 0.06], [-1.38, 0.46, s * 0.9], 0.055, S2));
-  body.add(rbox(-0.36, -0.16, 0.4, 0.62, -0.08, 0.08, S2, 0.02));                                   // coupler base
+  // ---- A-frame tongue: 3x2" tube rails from the coupler apex down to the frame ----
+  const BLK = mat('#1b1e22', { rough: 0.55, metal: 0.25 }), ZN = mat('#bfc5cb', { rough: 0.32, metal: 0.8 });
+  for (const s of [-1, 1]) body.add(beam([-0.08, RAIL_Y0, s * 0.03], [-1.38, RAIL_Y1, s * 0.8], 0.05, 0.076, S2, 0.006));
+  body.add(beam([-1.1, rail.y(-1.1) - 0.02, -rail.z(-1.1)], [-1.1, rail.y(-1.1) - 0.02, rail.z(-1.1)], 0.05, 0.05, S2, 0.005));   // cross brace
+  // ---- A-frame coupler, 2-5/16": pressed housing, wings welded on the rails, socket, lever latch, pin ----
   const coupler = new THREE.Group(); body.add(coupler);
-  coupler.add(rbox(-0.25, 0.07, 0.63, 0.76, -0.075, 0.075, mat('#3a4048', { rough: 0.45, metal: 0.4 }), 0.05));
-  const cup = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat('#16191c', { rough: 0.6, side: THREE.DoubleSide }));
-  cup.position.set(0, 0.632, 0); coupler.add(cup);                                                // ball socket, open downward
-  // latch lever (hinged at its back end) and its pin
-  const latch = new THREE.Group(); latch.position.set(-0.2, 0.775, 0); body.add(latch);
-  latch.add(rbox(0, 0.13, 0, 0.03, -0.022, 0.022, Y, 0.012));
-  const pinIn = tube([-0.115, 0.765, -0.075], [-0.115, 0.765, 0.075], 0.01, mat(PAL.red, { rough: 0.4 })); body.add(pinIn);
-  const pinHang = tube([-0.24, 0.6, 0.1], [-0.24, 0.68, 0.1], 0.01, mat(PAL.red, { rough: 0.4 })); body.add(pinHang);
-  // jack: outer tube on the tongue; the leg and foot reach the ground; the crank turns; stowed swings it up
-  const jack = new THREE.Group(); jack.position.set(-0.5, 0.98, JY); body.add(jack);
-  jack.add(rbox(-0.06, 0.06, -0.53, 0, -0.06, 0.06, Y, 0.025));                                    // outer tube (top at 0.98)
-  jack.add(rbox(-0.08, 0.08, -0.02, 0.06, -0.08, 0.08, Y, 0.03));                                   // gear head
-  const crank = new THREE.Group(); crank.position.set(0, 0.02, 0.09); jack.add(crank);
-  crank.add(tube([0, 0, 0], [0.07, 0, 0], 0.008, mat(PAL.trim))); crank.add(tube([0.07, 0, 0], [0.07, 0, 0.07], 0.012, mat(PAL.trim)));
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 12), mat('#c9cfd6', { rough: 0.35, metal: 0.6 })); root.add(leg);
-  const foot = rbox(-0.1, 0.1, 0, 0.06, -0.1, 0.1, mat(PAL.trim), 0.02); root.add(foot);
-  const stowed = new THREE.Group(); body.add(stowed);
-  stowed.add(rbox(-1.12, -0.5, 0.55, 0.67, JY - 0.06, JY + 0.06, Y, 0.025)); stowed.add(rbox(-1.24, -1.12, 0.5, 0.72, JY - 0.1, JY + 0.1, mat(PAL.trim), 0.02));
+  const SY = SOCK_Y;
+  coupler.add(profile([[0.042, SY - 0.015], [0.058, SY + 0.005], [0.06, SY + 0.03], [0.05, SY + 0.052], [0.028, SY + 0.064], [-0.12, SY + 0.064], [-0.2, SY + 0.05],
+    [-0.27, SY + 0.02], [-0.34, SY - 0.005], [-0.34, SY - 0.045], [-0.07, SY - 0.045], [-0.045, SY - 0.015]], 0.112, 0, BLK, 0.008));
+  coupler.add(plate([[-0.14, -0.06], [-0.36, -0.22], [-0.42, -0.22], [-0.42, 0.22], [-0.36, 0.22], [-0.14, 0.06]], SY - 0.052, SY - 0.044, BLK, [], 0.002));   // wings
+  for (const s of [-1, 1]) for (const x of [-0.22, -0.32]) {                                       // bolts through the housing, nuts on the far side
+    const b = hex(0.012, 0.01, ZN); b.rotation.x = Math.PI / 2; b.position.set(x, SY - 0.02, s * 0.061); coupler.add(b);
+  }
+  for (const s of [-1, 1]) { const b = hex(0.011, 0.012, ZN); b.position.set(-0.39, SY - 0.04, s * 0.19); coupler.add(b); }
+  const cup = new THREE.Mesh(new THREE.SphereGeometry(0.031, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat('#0c0d0f', { rough: 0.7, side: THREE.DoubleSide }));
+  cup.position.set(0, SY, 0); coupler.add(cup);                                                    // ball socket, open downward
+  coupler.add(plate([[-0.03, -0.05], [-0.03, 0.05], [-0.07, 0.05], [-0.07, -0.05]], SY + 0.064, SY + 0.067, mat('#e8c02e', { rough: 0.5 }), [], 0.001));   // rating label
+  // lever latch: hinged at the front over the ball, lift the back end to open
+  const latch = new THREE.Group(); latch.position.set(-0.035, SY + 0.07, 0); body.add(latch);
+  latch.add(rbox(-0.16, 0.012, -0.004, 0.008, -0.013, 0.013, ZN, 0.004));
+  latch.add(rbox(-0.185, -0.15, -0.002, 0.028, -0.016, 0.016, ZN, 0.006));                        // grip, turned up
+  latch.add(tube([0, 0, -0.05], [0, 0, 0.05], 0.006, ZN));                                         // hinge pin
+  for (const z of [-0.046, 0.046]) coupler.add(sidePlate([[-0.055, SY + 0.06], [0.0, SY + 0.06], [0.012, SY + 0.072], [-0.004, SY + 0.084], [-0.03, SY + 0.084]], z - 0.004, z + 0.004, BLK, [circle(-0.035, SY + 0.07, 0.0065, 10)]));   // hinge ears
+  latch.add(sidePlate([[-0.05, 0], [-0.05, -0.03], [-0.02, -0.03], [-0.02, 0]], -0.004, 0.004, ZN, [circle(-0.035, -0.02, 0.006, 10)]));   // lock tab
+  // coupler pin: through the housing and the lock tab, or hanging on its lanyard
+  const pinIn = new THREE.Group(); body.add(pinIn);
+  pinIn.add(tube([-0.07, SY + 0.05, -0.075], [-0.07, SY + 0.05, 0.068], 0.0055, ZN));
+  pinIn.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 8, 20), ZN), -0.07, SY + 0.05, -0.078));
+  pinIn.add(wire([[-0.07, SY + 0.05, 0.064], [-0.03, SY + 0.05, 0.068], [-0.025, SY + 0.03, 0.066], [-0.07, SY + 0.028, 0.062], [-0.11, SY + 0.04, 0.062]], 0.0022, ZN, 24));
+  const pinHang = new THREE.Group(); body.add(pinHang);
+  pinHang.add(wire([[-0.24, SY + 0.0, -0.062], [-0.235, SY - 0.06, -0.068], [-0.2, SY - 0.1, -0.07], [-0.16, SY - 0.09, -0.068]], 0.0018, ZN, 20));   // lanyard
+  pinHang.add(tube([-0.16, SY - 0.09, -0.07], [-0.16, SY - 0.24, -0.07], 0.0055, ZN));
+  pinHang.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 8, 20), ZN), -0.16, SY - 0.075, -0.07));
+  // safety-chain anchors under each rail
+  for (const s of [-1, 1]) {
+    const x = CH_X, z = s * rail.z(x), y = rail.y(x) - 0.038;
+    body.add(sidePlate([[x - 0.03, y], [x + 0.03, y], [x + 0.022, y - 0.035], [x - 0.022, y - 0.035]], z - 0.004, z + 0.004, BLK, [circle(x, y - 0.019, 0.009, 12)]));
+    body.add(rbox(-0.80, -0.76, rail.y(-0.78) - 0.03, rail.y(-0.78) + 0.01, s * (rail.z(-0.78) + 0.025), s * (rail.z(-0.78) + 0.034), BLK, 0.003));   // storage tab
+  }
+  // ---- swivel side-wind jack (2000 lb) on the passenger rail ----
+  body.add(rbox(JX - 0.05, JX + 0.05, rail.y(JX) - 0.045, rail.y(JX) + 0.045, rail.z(JX) + 0.025, rail.z(JX) + 0.033, BLK, 0.004));   // weld plate
+  body.add(tube([JX, PIV_Y, rail.z(JX) + 0.03], [JX, PIV_Y, JY - 0.028], 0.03, BLK, 18));                                           // swivel
+  body.add(tube([JX, PIV_Y + 0.03, rail.z(JX) + 0.045], [JX, PIV_Y + 0.07, rail.z(JX) + 0.045], 0.006, ZN));                       // pull pin
+  body.add(tube([JX, PIV_Y + 0.07, rail.z(JX) + 0.045], [JX, PIV_Y + 0.085, rail.z(JX) + 0.045], 0.012, mat(PAL.red, { rough: 0.4 })));
+  const jack = new THREE.Group(); jack.position.set(JX, PIV_Y, JY); body.add(jack);
+  jack.add(tube([0, -0.09, 0], [0, 0.35, 0], 0.028, BLK, 20));                                       // outer tube
+  jack.add(tube([0, -0.035, 0], [0, 0.035, 0], 0.036, BLK, 20));                                     // swivel clamp
+  jack.add(rbox(-0.045, 0.045, 0.33, 0.43, -0.045, 0.045, BLK, 0.02));                               // gear box
+  jack.add(tube([0, 0.43, 0], [0, 0.445, 0], 0.03, BLK, 18));
+  jack.add(rbox(-0.0285, -0.027, 0.2, 0.27, -0.014, 0.014, mat('#d8c27c', { rough: 0.6 }), 0.001)); // rating label
+  jack.add(tube([0, 0.39, 0.045], [0, 0.39, 0.075], 0.008, ZN));
+  const crank = new THREE.Group(); crank.position.set(0, 0.39, 0.075); jack.add(crank);
+  crank.add(rbox(-0.012, 0.14, -0.009, 0.009, -0.004, 0.004, ZN, 0.003));
+  crank.add(tube([0.13, 0, 0], [0.13, 0, 0.075], 0.007, ZN));
+  crank.add(tube([0.13, 0, 0.012], [0.13, 0, 0.078], 0.013, BLK));                                   // grip
+  const stowLeg = new THREE.Group(); jack.add(stowLeg);                                               // retracted leg and foot, for the swing
+  stowLeg.add(tube([0, -0.09, 0], [0, -0.18, 0], 0.021, ZN)); stowLeg.add(tube([0, -0.18, 0], [0, -0.195, 0], 0.065, BLK, 24));
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 1, 16), ZN); root.add(leg);
+  const foot = new THREE.Group(); root.add(foot);
+  foot.add(tube([0, 0, 0], [0, 0.012, 0], 0.065, BLK, 24)); foot.add(tube([0, 0.012, 0], [0, 0.04, 0], 0.03, BLK, 16));
+  let stowA = 0, latchA = 0;
+  // ---- light cord: 7-way plug, a run zip-tied along the driver rail, and a holder for the plug ----
+  const cordMat = mat('#1f2226', { rough: 0.8 });
+  { const pts = []; for (let x = -1.25; x <= CORD_E[0] + 0.001; x += 0.05) pts.push(V(x, rail.y(x) - 0.046, -(rail.z(x) - 0.012)));
+    body.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.0075, 6), cordMat));
+    for (let x = -1.15; x < CORD_E[0]; x += 0.22) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 6, 12), BLK); t.position.set(x, rail.y(x) - 0.04, -(rail.z(x) - 0.012)); t.rotation.y = Math.PI / 2 + 0.6; body.add(t); } }
+  body.add(rbox(PLUG_H[0] - 0.035, PLUG_H[0] + 0.035, rail.y(PLUG_H[0]) - 0.03, rail.y(PLUG_H[0]) + 0.02, -(rail.z(PLUG_H[0]) + 0.025), -(rail.z(PLUG_H[0]) + 0.033), BLK, 0.003));
+  body.add(tube([PLUG_H[0] + 0.03, PLUG_H[2], PLUG_H[1]], [PLUG_H[0] - 0.01, PLUG_H[2], PLUG_H[1]], 0.036, BLK, 20));   // holder cup
+  const plug = new THREE.Group(); root.add(plug);                                                    // front face at the origin, body along -x
+  plug.add(tube([0, 0, 0], [-0.07, 0, 0], 0.028, mat('#2a2d31', { rough: 0.6 }), 20));
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.0035, 6, 20), BLK); r.rotation.y = Math.PI / 2; r.position.x = -0.03 - i * 0.012; plug.add(r); }
+  { const boot = at(new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.024, 0.05, 16), BLK), -0.095, 0, 0); boot.rotation.z = Math.PI / 2; plug.add(boot); }
+  plug.add(tube([0.001, 0, 0], [-0.004, 0, 0], 0.022, mat('#8a6b2c', { rough: 0.4, metal: 0.6 }), 16));   // blades
   // ---- ATV strapped on the deck ----
   const atv = new THREE.Group(); atv.position.set(-3.8, 0.58, 0); body.add(atv);
   const A = mat(PAL.atv, { rough: 0.45, metal: 0.1 });
@@ -72,64 +141,79 @@ export function makeTrailer() {
   shadows(root);
 
   // ---- chains and cord: built from the sim each frame (they hang from the tongue to the truck) ----
-  const link = new THREE.TorusGeometry(0.022, 0.006, 6, 12), chainMat = mat('#c3c8ce', { rough: 0.35, metal: 0.7 });
-  const chains = { D: new THREE.InstancedMesh(link, chainMat, 40), P: new THREE.InstancedMesh(link, chainMat, 40) };
-  for (const k in chains) { chains[k].castShadow = true; root.add(chains[k]); }
-  const cordMat = mat('#1f2226', { rough: 0.8 });
+  const link = new THREE.TorusGeometry(0.0115, 0.0042, 6, 14).scale(1.45, 1, 1), chainMat = mat('#c3c8ce', { rough: 0.35, metal: 0.7 });
+  const chains = { D: new THREE.InstancedMesh(link, chainMat, 90), P: new THREE.InstancedMesh(link, chainMat, 90) };
+  const hooks = { D: makeHook(chainMat), P: makeHook(chainMat) };
+  for (const k in chains) { chains[k].castShadow = true; root.add(chains[k], hooks[k]); }
   let cord = null, cordKey = '';
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _t = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), _s = new THREE.Vector3(1, 1, 1);
-  // three point from a sim trailer-frame point [x, y, z]
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _t = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), _s = new THREE.Vector3(1, 1, 1), _r = new THREE.Quaternion().setFromAxisAngle(X, Math.PI / 2);
+  // three point from a sim trailer-frame point [x, y, z], lowered by the tongue drop at its x
   const v = p => new THREE.Vector3(p[0], p[2], p[1]);
+  const dropAt = (x, d) => d * ((x - AXLE) / -AXLE);
+  const vd = (p, d) => v([p[0], p[1], p[2] - dropAt(p[0], d)]);
   function hang(a, b, sag, minY, n) {
     const pts = [];
     for (let i = 0; i <= n; i++) { const u = i / n, P = a.clone().lerp(b, u); P.y = Math.max(minY, P.y - sag * 4 * u * (1 - u)); pts.push(P); }
     return pts;
   }
   function layChain(mesh, pts) {
-    let i = 0;
-    for (let k = 1; k < pts.length && i < mesh.count; k++) {
-      const a = pts[k - 1], b = pts[k], len = a.distanceTo(b), n = Math.max(1, Math.round(len / 0.036));
+    let i = 0, carry = 0;
+    for (let k = 1; k < pts.length && i < 90; k++) {
+      const a = pts[k - 1], b = pts[k], len = a.distanceTo(b);
       _t.subVectors(b, a).normalize(); _q.setFromUnitVectors(X, _t);
-      for (let j = 0; j < n && i < mesh.count; j++, i++) {
-        _p.copy(a).lerp(b, j / n);
-        const q = _q.clone(); if (i % 2) q.multiply(new THREE.Quaternion().setFromAxisAngle(X, Math.PI / 2));
+      for (let s = carry; s < len && i < 90; s += 0.029, i++) {
+        _p.copy(a).addScaledVector(_t, s);
+        const q = _q.clone(); if (i % 2) q.multiply(_r);
         mesh.setMatrixAt(i, _m.compose(_p, q, _s));
+        carry = s + 0.029 - len;
       }
     }
     mesh.count = i; mesh.instanceMatrix.needsUpdate = true;
   }
+  // chain ending in a grab hook whose bend sits at the target point
+  function chainTo(k, a, target, sag, minY) {
+    let pts = hang(a, target, sag, minY, 10);
+    const dir = target.clone().sub(pts[9]).normalize(), end = target.clone().addScaledVector(dir, -0.05);
+    pts = hang(a, end, sag, minY, 10); layChain(chains[k], pts);
+    const hk = hooks[k]; hk.position.copy(end); hk.quaternion.setFromUnitVectors(X, dir);
+  }
 
   /**
-   * Pose from the sim. g = hookGeom(h); ends = truck-side points in the trailer frame (null when not hooked up).
-   * lamp(side) -> true/false/null for the light check.
+   * Pose from the sim. g = hookGeom(h); ends = truck-side points in the trailer frame (null when not hooked up):
+   * D and P chain loops, S socket face, S2 12 cm behind it along the truck (the plug's axis). lamp(side) -> true/false/null.
    */
-  function update(h, g, ends, lamp) {
+  function update(h, g, ends, lamp, dt = 0.016) {
     const d = g.d, ang = Math.atan2(d, -AXLE);                      // tongue drop about the axle
     body.rotation.z = -ang; body.position.set(AXLE * (1 - Math.cos(ang)), AXLE * Math.sin(ang), 0);   // pivot about the axle
-    latch.rotation.z = h.latched ? 0 : 1.15;
+    const k = Math.min(1, dt * 9);
+    latchA += ((h.latched ? 0 : -0.95) - latchA) * k; latch.rotation.z = latchA;
     pinIn.visible = h.pinned; pinHang.visible = !h.pinned;
-    jack.visible = !h.stowed; stowed.visible = h.stowed; leg.visible = foot.visible = !h.stowed;
-    crank.rotation.y = h.crankPh;
-    if (!h.stowed) {                                                // leg from the foot (on the ground or lifted) up into the tube
-      const top = 0.98 - d * ((-0.5 - AXLE) / -AXLE) - 0.48, fy = g.foot;
-      leg.position.set(-0.5, (fy + 0.06 + top) / 2, JY); leg.scale.y = Math.max(0.02, top - fy - 0.06);
-      foot.position.set(-0.5, fy + 0.03, JY);
+    stowA += ((h.stowed ? -Math.PI / 2 : 0) - stowA) * k; if (Math.abs(stowA) < 0.002) stowA = 0;
+    jack.rotation.z = stowA; stowLeg.visible = stowA !== 0; leg.visible = foot.visible = stowA === 0;
+    crank.rotation.z = h.crankPh;
+    if (stowA === 0) {                                              // inner leg from the foot (on the ground or lifted) up into the outer tube
+      const tb = PIV_Y - 0.09 - dropAt(JX, d), fy = g.foot, y0 = fy + 0.04, y1 = tb + 0.12;
+      leg.position.set(JX, (y0 + y1) / 2, JY); leg.scale.y = Math.max(0.02, y1 - y0);
+      foot.position.set(JX, fy, JY);
     }
-    // chains: coiled on the tongue, or hung from the tongue to the truck loops
-    for (const [k, sy] of [['D', -1], ['P', 1]]) {
-      const drop = d * ((-0.42 - AXLE) / -AXLE), a = v([-0.42, sy * 0.13, 0.5 - drop]);
-      const to = k === 'D' ? h.chainD : h.chainP;
-      if (to && ends) layChain(chains[k], hang(a, v(ends[to]), 0.09 + (to !== k ? 0.02 : 0), 0.16, 8));
-      else { const pts = []; for (let i = 0; i <= 10; i++) { const u = i / 10 * Math.PI * 1.6; pts.push(v([-0.48 + Math.cos(u) * 0.08, sy * (0.19 + Math.sin(u) * 0.06), 0.53 - drop])); } layChain(chains[k], pts); }
+    // chains: hooked to the truck loops, or draped with the hook on the storage tab
+    for (const [kk, sy] of [['D', -1], ['P', 1]]) {
+      const a = vd([CH_X, sy * rail.z(CH_X), rail.y(CH_X) - 0.057], d);
+      const to = kk === 'D' ? h.chainD : h.chainP;
+      if (to && ends) chainTo(kk, a, v(ends[to]), 0.1 + (to !== kk ? 0.02 : 0), 0.14);
+      else chainTo(kk, a, vd([-0.78, sy * (rail.z(-0.78) + 0.03), rail.y(-0.78) - 0.03], d), 0.16, 0.14);
     }
-    // cord: a coil on the tongue, or a cable to the truck socket above the chains
-    const drop = d * ((-0.62 - AXLE) / -AXLE), key = h.cord && ends ? ends.S.map(x => x.toFixed(3)).join() + d.toFixed(3) : 'coil' + d.toFixed(3);
+    // cord: free end from the zip-tied run to the plug; plug in the truck socket or in its holder on the tongue
+    const E = vd(CORD_E, d);
+    let front, back;
+    if (h.cord && ends) { front = v(ends.S); back = v(ends.S2); back.sub(front).setLength(0.12).add(front); }
+    else { front = vd([PLUG_H[0] + 0.035, PLUG_H[1], PLUG_H[2]], d); back = vd([PLUG_H[0] - 0.085, PLUG_H[1], PLUG_H[2]], d); }
+    plug.position.copy(front); plug.quaternion.setFromUnitVectors(X, _t.subVectors(front, back).normalize());
+    const key = [front.x, front.y, front.z, E.y].map(x => x.toFixed(3)).join();
     if (key !== cordKey) {
       cordKey = key; if (cord) { root.remove(cord); cord.geometry.dispose(); }
-      const geo = h.cord && ends
-        ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hang(v([-0.62, -0.14, 0.55 - drop]), v(ends.S), 0.05, 0.38, 10)), 24, 0.011, 6)
-        : new THREE.TorusGeometry(0.075, 0.012, 6, 20).rotateX(Math.PI / 2).translate(-0.78, 0.62 - drop, -0.3);
-      cord = new THREE.Mesh(geo, cordMat); cord.castShadow = true; root.add(cord);
+      const pts = h.cord && ends ? hang(E, back, 0.06, 0.3, 12) : hang(E, back, 0.18, 0.12, 12);
+      cord = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.0075, 6), cordMat); cord.castShadow = true; root.add(cord);
     }
     for (const s of [-1, 1]) { const on = h.cord && lamp(s); tail[s].material.color.set(on ? PAL.lampRedOn : PAL.lampRed); tail[s].material.emissive.set(on ? '#c0170f' : '#000000'); }
   }
