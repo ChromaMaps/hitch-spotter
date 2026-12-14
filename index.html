@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hitch Spotter · Field Worker Edition</title>
+<meta name="description" content="Back a truck to a trailer as the spotter or the driver, then hook it up. Webcam hand signals and head tracking.">
+</head>
+<body>
+<canvas id="g3"></canvas>
+<canvas id="c"></canvas>
+<video id="v" playsinline muted></video>
+
+<div id="stage" class="panel ui">
+  <div class="lab" id="stLab">Back the truck to the trailer</div>
+  <div class="msg" id="stMsg"></div>
+  <div class="sub" id="stSub"></div>
+  <div id="learnCue" role="status" aria-atomic="true" hidden></div><button id="coachAction" type="button" hidden></button>
+  <div class="stats"><span>Time <b id="sTime">0.0 s</b></span><span>Speed <b id="sSpd">0.00 m/s</b></span><span>Stops <b id="sStops">0</b></span><span>Attempt <b id="sAtt">1</b></span></div>
+</div>
+
+<div id="side" class="panel ui">
+  <div>
+    <h2>Driver</h2>
+    <div id="drv" style="margin-top:6px"><div id="drvDot"></div><div><div id="drvTxt">Waiting</div><div id="drvSub"></div></div></div>
+  </div>
+  <div>
+    <h2 class="drv">Your signals (driver sees them 0.5 s later)</h2>
+    <div id="sigs" style="margin-top:6px">
+      <i data-s="back">Come back<small id="backSrc"></small></i><i data-s="slow" class="slw">Slow<small id="slowSrc"></small></i><i data-s="left">Hitch left</i><i data-s="right">Hitch right</i><i data-s="fwd">Pull ahead</i><i data-s="stop" class="stp">Stop<small id="stopSrc"></small></i>
+    </div>
+  </div>
+  <div class="drv">
+    <h2>Hitch view</h2>
+    <canvas id="hitch" style="margin-top:6px"></canvas>
+  </div>
+  <div id="hookSide">
+    <h2>Hookup checklist · WSP SWP</h2>
+    <ol id="hookList"></ol>
+    <p id="hookHidden" class="hint">Checklist hidden in normal mode. Do the steps from memory; the result card shows anything missed. Easy mode (E) shows it.</p>
+    <p id="hookCount" class="hint"></p>
+    <div class="rd"><span>Jack</span><b id="hkJack">—</b><span>Tongue weight on</span><b id="hkLoad">—</b></div>
+    <h2 style="margin-top:10px">Mistakes</h2>
+    <ul id="hookErr"></ul>
+  </div>
+  <div class="rd drv">
+    <span>Ball to coupler</span><b id="rDist">—</b>
+    <span>Left / right</span><b id="rLat">—</b>
+    <span>Still to go</span><b id="rLon">—</b>
+    <span>Steering</span><b id="rSteer">—</b>
+  </div>
+</div>
+
+<div id="cam" class="panel ui">
+  <canvas id="camView"></canvas>
+  <div id="camBar"><div id="camDot"></div><div><div id="camTxt">Camera starting…</div><div id="camSub"></div></div><span class="sp"></span><button id="camMinBtn" type="button" title="Show or hide the camera picture">Hide</button></div>
+</div>
+
+<nav id="hookNav" class="panel ui" aria-label="Hookup workspace"><strong id="hookTitle">Hookup</strong><button id="viewMenu" aria-controls="viewDrawer" aria-expanded="false">View</button><button id="checkMenu" aria-controls="side" aria-expanded="false">Checklist</button><button id="mainMenu" aria-controls="hookMenu" aria-expanded="false">Menu</button></nav>
+<section id="viewDrawer" class="panel ui hookDrawer" aria-label="Camera views" hidden><label for="hookAngle">Perspective</label><select id="hookAngle"><option value="pov">First person</option><option value="side">Side orbit</option><option value="close">Hitch close-up</option><option value="high">High angle</option><option value="top">Top</option></select><button id="resetAngle">Reset view</button><small>V: cycle views · Drag or arrows: look · Scroll or + / −: zoom</small></section>
+<section id="hookMenu" class="panel ui hookDrawer" aria-label="Hookup options" hidden><button id="menuGuide" aria-pressed="true">Guide: On</button><button id="guideDetails" type="button" aria-pressed="false">Show guide details</button><button id="sceneOnly" type="button" aria-pressed="false">Clean view</button><button id="allControls" aria-controls="bar" aria-expanded="false">All controls</button><button data-proxy="sameBtn">Restart</button><button data-proxy="newBtn">Backing setup</button><button data-proxy="helpBtn">Help</button></section>
+<div id="driveFrame" aria-hidden="true"></div>
+<div id="cabInterior" aria-hidden="true"><div class="cabGlass"></div><div class="cabDash"></div><div class="cabWheel"><i></i></div><div class="cabVent left"></div><div class="cabVent right"></div></div><div id="cabBezel" aria-hidden="true"></div>
+<nav id="driveBar" class="panel ui" aria-label="Driver mode controls"><strong id="driveLabel">Backup camera</strong><button id="cabLeft" type="button" title="Glance left (Q)">Left mirror</button><button id="cabDash" type="button" title="Look at the dash screen (C)">Dash</button><button id="cabRight" type="button" title="Glance right (E)">Right mirror</button><button id="cabRear" class="sw3only" type="button" title="Look back over your shoulder (X)">Look back</button><button id="headBtn" class="sw3only" type="button" aria-pressed="false" title="Webcam head tracking (T). Z recentres.">Head track</button><button id="aiBtn" class="sw3only" type="button" aria-pressed="true" title="Show what the spotter is signalling">Spotter cue</button><button id="driveView" type="button">Next view (V)</button><button id="driveRestart" type="button">Restart</button><button id="driveExit" type="button">Exit</button></nav>
+<div id="driveKeys" class="panel ui">↓ Reverse · ← → Steer · ↑ Pull ahead · Shift Slow · Space Park · Q / C / E / X Look · T Head track · V View</div>
+<div id="bar" class="panel ui">
+  <div class="grp"><span class="lbl">Signal</span>
+    <button class="sig" data-sig="left" title="Hold ← or A">◀ Hitch left</button>
+    <button class="sig" data-sig="back" title="Hold ↓ or S, or beckon at the camera">Come back</button>
+    <button class="sig" data-sig="slow" title="Hold Shift">Slow</button>
+    <button class="sig" data-sig="right" title="Hold → or D">Hitch right ▶</button>
+    <button class="sig" data-sig="fwd" title="Hold ↑ or W">Pull ahead</button>
+    <button class="sig stop" data-sig="stop" title="Hold Space">■ Stop</button>
+  </div>
+  <div class="grp" id="hookGrp"><span class="lbl">Hookup</span>
+    <button id="hkDown" data-act="down" title="Hold J: crank the jack (lowers the tongue, then lifts the foot)">▼ Crank jack <kbd>J</kbd></button>
+    <button id="hkUp" data-act="up" title="Hold K: crank the other way">▲ <kbd>K</kbd></button>
+    <button id="hkLatch" data-act="latch">Latch <kbd>L</kbd></button>
+    <button id="hkPin" data-act="pin">Pin <kbd>P</kbd></button>
+    <button id="hkStow" data-act="stow">Stow jack <kbd>T</kbd></button>
+    <button id="hkChainD" data-act="chainD">Driver chain</button>
+    <button id="hkChainP" data-act="chainP">Passenger chain</button>
+    <button id="hkInspect" data-act="inspect">Receiver pin <kbd>I</kbd></button>
+    <button id="hkCord" data-act="cord">Cord <kbd>C</kbd></button>
+    <button id="hkLights" data-act="lights">Light check <kbd>B</kbd></button>
+    <button id="hkDone" data-act="finish" class="primary">Done <kbd>↵</kbd></button>
+    <button id="hookGuide" type="button" aria-pressed="true" hidden>Guide: On</button>
+  </div>
+  <span class="sp"></span>
+  <button id="viewBtn" title="V: top view, spotter POV, or 3D orbit">View: Top</button>
+  <button id="camBtn" title="Use hand signals from your webcam">Camera</button>
+  <button id="easyBtn" title="E: truck starts lined up straight">Easy</button>
+  <button id="guideBtn" class="on" title="G">Ball path</button>
+  <button id="sameBtn" title="R">Restart</button>
+  <button id="newBtn" title="N">New setup</button>
+  <button id="cleanBtn" title="H">Hide</button>
+  <button id="helpBtn">Help</button>
+</div>
+
+<div id="toast" class="panel"></div>
+
+<div id="result" class="panel">
+  <h3 id="resH"></h3>
+  <p id="resP"></p>
+  <p id="resS" style="font-size:13px;color:var(--mute)"></p>
+  <div class="btns"><button id="resHook" class="primary" style="display:none">Start hookup ▶</button><button id="resCont">Signal again (reposition)</button><button id="resSame">Restart</button><button id="resNew">New setup</button></div>
+</div>
+
+<div class="modal" id="helpModal"><div class="card panel">
+  <h2>How it works</h2>
+  <p>You are the <b>spotter</b>. The truck driver can't see the hitch. You can. The driver only does what your signals say, about half a second after you give them, like a real driver watching a mirror.</p>
+  <h3>Hand signals at the camera</h3>
+  <ul>
+    <li><b>Get ready:</b> raise your hand, palm toward your face, and hold it still for half a second. The ring around your palm turns green.</li>
+    <li><b>Come back:</b> beckon, waving your fingers back toward yourself. The driver reverses while you keep beckoning.</li>
+    <li><b>Slow:</b> arm out, palm facing the ground (hold it, or push down gently). The driver creeps back. Slow only keeps a reverse going; it won't start the truck from a stop.</li>
+    <li><b>Stop:</b> flat palm facing the camera, fingers up, held still. The driver brakes within about half a second. Hold it 1 s near the trailer and the driver parks. A stop cancels the beckon; beckon again to restart.</li>
+    <li>Only one signal counts at a time: stop beats slow, slow beats come back. Losing sight of your hand also stops the driver.</li>
+    <li>After dropping your hand, you need the ready pose again before the next beckon counts.</li>
+  </ul>
+  <h3>Keyboard and buttons (work alongside your hands)</h3>
+  <ul>
+    <li><b>Come back</b> (<kbd>↓</kbd> or <kbd>S</kbd>): same as beckoning, if you're not using the camera.</li>
+    <li><b>Slow</b> (<kbd>Shift</kbd>): driver creeps back. Use it with your beckon for the last metre.</li>
+    <li><b>Hitch left / right</b> (<kbd>←</kbd> <kbd>→</kbd>): driver turns the wheel so the ball moves that way on screen while reversing.</li>
+    <li><b>Pull ahead</b> (<kbd>↑</kbd> or <kbd>W</kbd>): short move forward to straighten out.</li>
+    <li><b>Stop</b> (<kbd>Space</kbd>): firm stop. Hold it for 1 s near the trailer and the driver puts it in park.</li>
+  </ul>
+  <h3>Easy mode</h3>
+  <p><b>Easy</b> (<kbd>E</kbd>) starts the truck dead straight behind the trailer, so the ball is already on the coupler line. You only judge distance: come back, slow, stop. <b>Normal</b> adds a random offset and angle so you also steer.</p>
+  <h3>Views</h3>
+  <p><b>View</b> (<kbd>V</kbd>) cycles through three views. <b>Top</b>: the original overhead view. <b>Spotter</b>: first person, standing where the procedure puts you (driver's side, in the driver's mirror, clear of the truck). Your gloved arms act out each signal; drag to look around, double-click to recentre. <b>3D</b>: third person; see yourself signalling and the driver in the cab. Drag to orbit, scroll to zoom.</p>
+  <h3>Drive &amp; hook up (driver's seat)</h3>
+  <p>You drive; an AI spotter stands on the driver's side and signals you in the left mirror. <kbd>↓</kbd> reverse, <kbd>←</kbd> <kbd>→</kbd> steer, <kbd>Shift</kbd> with <kbd>↓</kbd> to creep, <kbd>Space</kbd> held to park. Look around the cab: <kbd>Q</kbd> left mirror, <kbd>C</kbd> dash screen (live rear camera with guide lines that bend with the wheel), <kbd>E</kbd> right mirror, <kbd>X</kbd> look back over your shoulder, <kbd>V</kbd> full-screen backup camera or the outside chase view. Drag to look around. <b>Head track</b> (<kbd>T</kbd>) uses your webcam's face tracking: turn your head to glance at the mirrors, lean to peek. <kbd>Z</kbd> recentres. Video stays on this computer.</p>
+  <h3>Phase 4: hook up in first person</h3>
+  <p>Hookup opens in Spotter view if WebGL is available. The gloves follow your existing hookup keys. Drag to look around, double-click to recentre, or press <kbd>V</kbd> to change views. The webcam does not control hookup. In Keyboard only, the guide shows the next key and why it matters. Use Menu → Guide to switch to practice without the guide. Menu → All controls opens the full button set. Esc puts down a selected chain.</p>
+  <p>Once the truck is parked with the ball lined up, press <b>Start hookup</b> (or <kbd>Enter</kbd>). Click the glowing parts in any view, or use the buttons and keys:</p>
+  <ul>
+    <li><kbd>J</kbd> (hold) cranks the jack: the tongue comes down onto the ball, then the truck takes the weight, then the foot lifts. <kbd>K</kbd> cranks the other way (use it for a lift test once latched).</li>
+    <li><kbd>L</kbd> latch · <kbd>P</kbd> pin · <kbd>T</kbd> stow the jack · <kbd>1</kbd>/<kbd>2</kbd> pick up the driver/passenger chain, then <kbd>1</kbd>/<kbd>2</kbd> for the loop (cross them) · <kbd>I</kbd> check the receiver pin · <kbd>C</kbd> cord · <kbd>B</kbd> light check · <kbd>Enter</kbd> done.</li>
+    <li>Out-of-order steps are blocked and logged as mistakes (latching before the coupler is on the ball, pinning before latching, stowing the jack before the latch is pinned, a light check with no cord, and hands on the coupler, chains or cord while the jack is moving: a pinch point). Easy mode shows the checklist; normal mode hides it.</li>
+  </ul>
+  <h3>Goal</h3>
+  <p>Stop with the ball within 5 cm of the coupler socket without touching the trailer.</p>
+  <h3>Keys</h3>
+  <p><kbd>V</kbd> view · <kbd>E</kbd> easy mode · <kbd>G</kbd> ball path · <kbd>R</kbd> restart · <kbd>N</kbd> new setup · <kbd>H</kbd> hide UI · <kbd>F</kbd> full screen</p>
+  <h3>Procedure basis</h3>
+  <p style="font-size:13px">Based on WSP Trailer Hitching &amp; Towing SWP (PRO-64-1129): spotter signals stop when ball and socket line up, waits for park, and repeats if not lined up. Camera stays on this computer; nothing is recorded or sent.</p>
+  <div class="foot"><button class="primary" data-close="helpModal">Got it</button></div>
+</div></div>
+
+<div id="start">
+  <div class="card panel">
+    <h1>Hitch Spotter <span>Spot a truck back to a trailer, then hook it up</span></h1>
+    <p>The driver is reversing blind. Signal at your webcam to bring the truck back and stop when the hitch ball sits right under the coupler. In easy mode you don't need the keyboard at all.</p>
+    <div class="gest">
+      <div>Ready</div><div>Hand up, palm toward you, hold still until the ring turns green.</div>
+      <div>Come back</div><div>Beckon. Keep beckoning to keep the truck moving.</div>
+      <div style="color:var(--warn)">Slow</div><div>Arm out, palm facing the ground. The truck creeps back.</div>
+      <div style="color:var(--bad)">Stop</div><div>Flat palm to the camera, fingers up. Hold 1 s at the trailer to park.</div>
+      <div>Steer</div><div>← → keys (normal mode).</div>
+    </div>
+    <div class="modes"><label><input type="radio" name="mode" value="easy" checked> <b>Easy</b> · truck starts lined up straight</label><label><input type="radio" name="mode" value="normal"> <b>Normal</b> · random offset and angle</label></div>
+    <div class="btns"><button id="startCam" class="primary">Start with camera</button><button id="startKb">Keyboard only</button><button id="practice" type="button">Practice hookup</button><button id="driveStart" type="button">Drive &amp; hook up</button></div><p>Practice hookup skips backing. <b>Drive &amp; hook up</b> puts you in the driver's seat of the Slope Walk pickup: live mirrors, a rear camera on the dash, an AI spotter in your left mirror, and optional webcam head tracking. Everything runs offline except the webcam, which loads its hand and face trackers from the internet.</p>
+    <div class="status" id="startStatus">Camera mode works best in Chrome or Edge, 1 to 2 m from the webcam, in good light. Needs internet to load the hand tracker.</div>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

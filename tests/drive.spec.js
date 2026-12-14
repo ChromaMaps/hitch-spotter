@@ -1,0 +1,47 @@
+import { test, expect } from '@playwright/test';
+import { open, simSteps, lineUp } from './helpers.js';
+
+test('loads with the world renderer and no page errors', async ({ page }) => {
+  const errors = await open(page);
+  await expect(page.locator('body')).toHaveClass(/sw3ready/);
+  await page.click('#startKb');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/top.png' });
+  expect(errors).toEqual([]);
+});
+
+test('spotter mode: come back moves the truck toward the trailer', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#startKb');
+  const d0 = await page.evaluate(() => window.__hitch.offset().d);
+  await page.evaluate(() => { window.__hitch.S.sig.back = true; });
+  await page.keyboard.down('ArrowDown');
+  await simSteps(page, 120);
+  await page.keyboard.up('ArrowDown');
+  const d1 = await page.evaluate(() => window.__hitch.offset().d);
+  expect(d1).toBeLessThan(d0 - 0.5);
+  expect(errors).toEqual([]);
+});
+
+test('drive mode: park lined up, then hookup keeps the same renderer', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#driveStart');
+  for (const m of ['dash', 'left', 'right', 'rear', 'full', 'outside']) {
+    await page.evaluate(m => window.__hitch.setPerspective(m), m);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/drive-${m}.png` });
+  }
+  await page.evaluate(() => window.__hitch.setPerspective('dash'));
+  await lineUp(page);
+  await page.keyboard.down(' ');
+  await simSteps(page, 40);
+  await page.keyboard.up(' ');
+  await expect.poll(() => page.evaluate(() => window.__hitch.S.state)).toBe('parked');
+  await expect(page.locator('#resH')).toContainText('Lined up');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.__hitch.S.state)).toBe('hookup');
+  await expect(page.locator('body')).toHaveClass(/sw3on/);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/hookup-after-drive.png' });
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,2116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hitch Spotter · Field Worker Edition</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:rgba(13,18,25,.86); --line:rgba(255,255,255,.12);
+    --ink:#e9eef4; --mute:#93a1b0; --ok:#46d39a; --warn:#f3b23c; --bad:#ff5a4f; --acc:#5ef0e6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+    font:14px/1.35 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  canvas#c{position:fixed;inset:0;display:block;touch-action:none;z-index:1}
+  canvas#g3{position:fixed;inset:0;width:100%;height:100%;display:none;z-index:0}
+  body.v3 canvas#g3{display:block}
+  body.v3 canvas#c{cursor:grab} body.v3 canvas#c:active{cursor:grabbing}
+  .panel,#toast,#result{z-index:2}
+  video{display:none}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(8px)}
+  button{font:inherit;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+  button:hover{background:rgba(255,255,255,.14)}
+  button:disabled{opacity:.4;cursor:default}
+  button.primary{background:#e9eef4;color:#0b0f14;border-color:#e9eef4;font-weight:600}
+  button.on{background:rgba(94,240,230,.18);border-color:rgba(94,240,230,.6)}
+  button.sig.held{background:rgba(94,240,230,.28);border-color:var(--acc)}
+  button.stop{border-color:rgba(255,90,79,.6)}
+  button.stop.held{background:var(--bad);border-color:var(--bad);color:#fff}
+  .ui{transition:opacity .3s} body.clean .ui{opacity:0;pointer-events:none}
+  #stage{position:fixed;left:18px;top:18px;padding:12px 16px;max-width:min(470px,44vw)}
+  #stage .lab{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+  #stage .msg{font-size:17px;font-weight:600;margin-top:3px}
+  #stage .sub{color:var(--mute);font-size:13px;margin-top:4px}
+  #stage .stats{display:flex;gap:16px;margin-top:8px;font-size:12.5px;color:var(--mute);flex-wrap:wrap}
+  #stage .stats b{color:var(--ink);font-variant-numeric:tabular-nums}
+  #side{position:fixed;right:16px;top:16px;bottom:84px;width:310px;display:flex;flex-direction:column;gap:10px;padding:12px 14px;overflow:auto}
+  #side h2{font-size:12px;margin:0;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);font-weight:600}
+  #drv{display:flex;align-items:center;gap:10px}
+  #drvDot{width:12px;height:12px;border-radius:50%;background:var(--mute);flex:none}
+  #drvTxt{font-weight:600}
+  #drvSub{color:var(--mute);font-size:12.5px;margin-top:2px}
+  #hitch{width:100%;aspect-ratio:1/1;border-radius:10px;background:#0f151c;border:1px solid var(--line)}
+  .rd{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+  .rd span{color:var(--mute)} .rd b{font-variant-numeric:tabular-nums;text-align:right}
+  #sigs{display:flex;flex-wrap:wrap;gap:6px}
+  #sigs i{font-style:normal;font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+  #sigs i.on{color:#0b0f14;background:var(--acc);border-color:var(--acc)}
+  #sigs i.stp.on{background:var(--bad);border-color:var(--bad);color:#fff}
+  #sigs i.slw.on{background:var(--warn);border-color:var(--warn);color:#0b0f14}
+  #sigs i small{opacity:.75;font-size:10.5px;margin-left:3px}
+  #cam{position:fixed;left:18px;bottom:84px;width:min(320px,30vw);padding:8px;display:none}
+  body.camOn #cam{display:block}
+  body.camOn.camMin #camView{display:none}
+  #camView{width:100%;aspect-ratio:16/9;border-radius:9px;background:#0f151c;display:block}
+  #camBar{display:flex;align-items:center;gap:8px;margin-top:7px}
+  #camDot{width:12px;height:12px;border-radius:50%;background:#2a323b;flex:none}
+  #camDot.ready{background:var(--ok)} #camDot.hold{background:#8a95a3} #camDot.go{background:var(--acc);box-shadow:0 0 12px var(--acc)}
+  #camDot.slow{background:var(--warn);box-shadow:0 0 12px var(--warn)} #camDot.stop{background:var(--bad);box-shadow:0 0 12px var(--bad)}
+  #camTxt{font-weight:700;font-size:13.5px;line-height:1.2} #camSub{color:var(--mute);font-size:11.5px}
+  #camBar .sp{flex:1}
+  #camBar button{padding:3px 8px;font-size:12px}
+  #bar{position:fixed;left:16px;right:16px;bottom:14px;display:flex;gap:8px;align-items:center;padding:9px 14px;flex-wrap:wrap}
+  #bar .sp{flex:1}
+  #bar .grp{display:flex;gap:6px;align-items:center}
+  #bar .lbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-right:4px}
+  #toast{position:fixed;left:calc((100vw - 340px)/2);top:42%;transform:translate(-50%,-50%);font-size:15px;padding:12px 18px;display:none;pointer-events:none;z-index:5;max-width:44vw;text-align:center}
+  #result{position:fixed;left:calc((100vw - 340px)/2);top:50%;transform:translate(-50%,-50%);width:min(420px,80vw);padding:18px 20px;display:none;z-index:6}
+  #result h3{margin:0 0 6px;font-size:19px}
+  #result p{margin:6px 0;color:#c9d3dd}
+  #result .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .modal{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.55);z-index:10}
+  .modal.open{display:grid}
+  .modal .card{width:min(600px,92vw);max-height:88vh;overflow:auto;padding:22px 24px}
+  .modal h2{margin:0 0 10px;font-size:20px}
+  .modal h3{margin:16px 0 6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .modal p,.modal li{color:#c9d3dd}
+  .modal .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+  kbd{font:12px ui-monospace,monospace;background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+  #start{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:radial-gradient(1200px 600px at 50% 0%,#1b2733 0%,#0b0f14 70%)}
+  #start .card{width:min(660px,92vw);padding:32px 34px 26px}
+  #start h1{font-size:44px;margin:0;letter-spacing:-.02em}
+  #start h1 span{display:block;color:var(--mute);font-weight:400;font-size:19px;letter-spacing:0;margin-top:6px}
+  #start p{color:#c9d3dd;font-size:15.5px;margin:12px 0 8px}
+  #start .gest{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:16px 0 22px;font-size:14.5px}
+  #start .gest div:nth-child(odd){font-weight:700;color:var(--acc)}
+  #start .btns{display:flex;gap:10px;flex-wrap:wrap}
+  #hookGrp,#hookSide{display:none} body.hookup #hookGrp{display:flex;flex-wrap:wrap} body.hookup #hookSide{display:block}
+  body.hookup #bar .grp:not(#hookGrp), body.hookup #side .drv, body.hookup #sigs{display:none}
+  #hookGrp button{padding:6px 9px;font-size:13px} #hookGrp kbd{font-size:10.5px;padding:0 4px;margin-left:3px;opacity:.75}
+  #hookGrp button.on{background:rgba(70,211,154,.2);border-color:rgba(70,211,154,.7)}
+  #hookGrp button.sel{background:rgba(243,178,60,.25);border-color:var(--warn)}
+  #hookGrp button.held{background:rgba(94,240,230,.28);border-color:var(--acc)}
+  body.hookup #bar{align-items:flex-start}
+  #hookList{margin:8px 0 6px;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;font-size:13px}
+  #hookList li{display:flex;gap:8px;align-items:flex-start;color:#c9d3dd}
+  #hookList li span{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:rgba(255,255,255,.08);color:var(--mute)}
+  #hookList li.ok{color:var(--mute)} #hookList li.ok span{background:var(--ok);color:#0b0f14}
+  #hookList li.next{color:var(--ink);font-weight:600} #hookList li.next span{background:var(--acc);color:#0b0f14}
+  #hookList li em{font-style:normal;font-size:11px;color:var(--mute);font-weight:400}
+  #hookSide .hint{color:var(--mute);font-size:12.5px;margin:6px 0}
+  #hookErr{margin:6px 0 0;padding-left:16px;font-size:12.5px;color:#ffb0a8} #hookErr li.none{color:var(--mute);list-style:none;margin-left:-16px}
+  #start .modes{display:flex;flex-direction:column;gap:6px;margin:0 0 18px;font-size:14.5px;color:#c9d3dd}
+  #start .modes label{display:flex;gap:8px;align-items:center;cursor:pointer}
+  #start .status{margin-top:14px;color:var(--mute);font-size:13px;min-height:18px}
+  #learnCue{margin:9px 0 0;color:#9cf4e6;font-weight:700;font-size:15px}
+  #learnCue[hidden],#hookGuide[hidden]{display:none}
+  #hookGrp button.learnNext{outline:2px solid #9cf4e6;outline-offset:1px}
+  #hookGrp button:focus-visible{outline:2px solid white;outline-offset:3px}
+#hookNav,.hookDrawer{display:none}
+body.hookup #hookNav{display:flex;position:fixed;z-index:4;top:10px;left:12px;right:12px;gap:6px;align-items:center;padding:6px 9px;flex-wrap:wrap}
+#hookTitle{margin-right:auto;font-size:14px}
+#hookNav button[aria-expanded=true]{border-color:var(--acc);color:var(--acc)}
+body.hookup .hookDrawer:not([hidden]){display:flex;position:fixed;z-index:4;top:62px;right:12px;width:min(260px,calc(100vw - 24px));padding:10px;flex-direction:column;gap:8px;max-height:65vh;overflow:auto}
+.hookDrawer small{color:var(--mute)}
+#hookAngle{font:inherit;color:var(--ink);background:#19232e;border:1px solid var(--line);border-radius:8px;padding:8px}
+body.hookup #side{display:none}
+body.hookup.hook-check #side{display:flex;top:62px;bottom:auto;max-height:calc(100dvh - 230px);width:min(310px,calc(100vw - 24px));z-index:3}
+body.hookup #stage{top:auto;bottom:14px;left:12px;max-width:min(400px,calc(100vw - 24px));z-index:2}
+body.hookup #stage .stats,body.hookup #stLab{display:none}
+body.hookup.hook-quiet #stage{display:none}
+#coachAction:not([hidden]){display:block;margin-top:8px;border-color:var(--acc);touch-action:none}
+body.hookup #bar{display:none}
+body.hookup.hook-controls #bar{display:flex;top:62px;bottom:auto;left:12px;right:12px;z-index:3}
+body.hookup.hook-controls #bar > :not(#hookGrp),body.hookup #hookGuide{display:none}
+#start .card{max-height:94vh;overflow:auto}
+@media(max-width:480px){#hookNav strong{flex-basis:100%}body.hookup .hookDrawer:not([hidden]),body.hookup.hook-check #side,body.hookup.hook-controls #bar{top:85px}}
+#threeLab{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+
+
+body.hookup:not(.hook-details) #stage :is(#stMsg,#stSub){display:none}
+body.hookup:not(.hook-details) #stage{padding:5px 7px}
+body.hookup:not(.hook-details) #coachAction{margin:0}
+body.hookup:not(.hook-details) #stage:has(#coachAction:not([hidden])) #learnCue{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+body.hookup:not(.hook-details) #stage:has(#coachAction[hidden]) #learnCue{margin:3px 6px;font-size:13px}
+body.hookup:not(.hook-details) #stage:has(#learnCue[hidden]),body.hookup.hook-scene-only #stage{display:none}
+body.hookup #toast{left:auto;right:12px;top:auto;bottom:14px;transform:none;max-width:min(330px,calc(100vw - 24px));font-size:13px;padding:8px 12px;text-align:left}
+@media(max-width:620px){body.hookup #toast{bottom:76px}}
+#driveBar,#driveFrame,#driveKeys{display:none}
+body.driver-mode :is(#bar,#side,#stage){display:none}
+body.driver-mode #driveBar{display:flex;position:fixed;top:10px;left:12px;right:12px;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 9px;z-index:4}
+#driveLabel{margin-right:auto}
+body.driver-mode #driveKeys{display:block;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);text-align:center;padding:8px 12px;font-size:13px;pointer-events:none}
+body.driver-camera #driveFrame{display:block;position:fixed;inset:0;border:8px solid #101820;border-radius:20px;box-shadow:inset 0 0 0 1px #526172;pointer-events:none;z-index:1}
+body.driver-camera #g3{transform:scaleX(-1)}
+body.driver-mode #toast{bottom:62px;top:auto}
+#cabInterior,#cabBezel{display:none}
+body.driver-cab{background:#121922}
+body.driver-cab #cabInterior{display:block;position:fixed;inset:0;pointer-events:none;z-index:0;background:#101720}
+.cabGlass{position:absolute;inset:0 7% 48%;background:linear-gradient(180deg,#243748,#587485 70%,#71848a);border:16px solid #222b33;border-radius:4% 4% 17% 17%;opacity:.8}
+.cabDash{position:absolute;inset:44% 0 0;background:linear-gradient(#2d3740,#161d24 18%,#252f37 20%,#11171d 100%);border-top:4px solid #46525b;border-radius:12% 12% 0 0}
+.cabWheel{position:absolute;left:2%;bottom:8%;width:min(27vw,300px);aspect-ratio:1;border:clamp(9px,2vw,24px) solid #242e36;border-radius:50%;box-shadow:0 0 0 3px #0b1117,inset 0 0 0 2px #4c565d;transform:rotate(var(--wheel-turn,0deg))}
+.cabWheel i{position:absolute;inset:43% 0;background:#2c363e;border:1px solid #47515a;border-radius:18px}
+.cabVent{position:absolute;top:51%;width:7%;height:13%;border:4px solid #323e47;border-radius:9px;background:repeating-linear-gradient(#121820 0 5px,#3c4851 6px 8px)}
+.cabVent.left{left:28%}.cabVent.right{right:4%}
+body.driver-cab{--feed-x:16vw;--feed-y:13vh;--feed-scale:.58}
+body.driver-cab.mirror-left{--feed-x:-14vw;--feed-y:-2vh;--feed-scale:.62}
+body.driver-cab.mirror-right{--feed-x:14vw;--feed-y:-2vh;--feed-scale:.62}
+body.driver-cab #g3,body.driver-cab #c{transform:translate(var(--feed-x),var(--feed-y)) scale(var(--feed-scale));z-index:1;pointer-events:none}
+body.driver-cab #g3{transform:translate(var(--feed-x),var(--feed-y)) scale(var(--feed-scale)) scaleX(-1);border-radius:16px}
+body.driver-cab #cabBezel{display:block;position:fixed;z-index:2;pointer-events:none;left:50%;top:50%;width:calc(100vw * var(--feed-scale));height:calc(100vh * var(--feed-scale));transform:translate(calc(-50% + var(--feed-x)),calc(-50% + var(--feed-y)));border:7px solid #10161d;border-radius:13px;box-shadow:0 0 0 2px #55616a,0 8px 20px #0009}
+body.driver-cab:is(.mirror-left,.mirror-right) #cabBezel{border-radius:30px}
+body.driver-cab #driveFrame{display:none}
+#driveBar button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+@media(max-width:650px){body.driver-cab{--feed-x:3vw;--feed-y:6vh;--feed-scale:.83}body.driver-cab.mirror-left{--feed-x:-4vw;--feed-y:2vh;--feed-scale:.83}body.driver-cab.mirror-right{--feed-x:4vw;--feed-y:2vh;--feed-scale:.83}.cabWheel{bottom:9%}}
+</style>
+</head>
+<body>
+<canvas id="threeLab" hidden aria-hidden="true"></canvas>
+<canvas id="g3"></canvas>
+<canvas id="c"></canvas>
+<video id="v" playsinline muted></video>
+
+<div id="stage" class="panel ui">
+  <div class="lab" id="stLab">Back the truck to the trailer</div>
+  <div class="msg" id="stMsg"></div>
+  <div class="sub" id="stSub"></div>
+  <div id="learnCue" role="status" aria-atomic="true" hidden></div><button id="coachAction" type="button" hidden></button>
+  <div class="stats"><span>Time <b id="sTime">0.0 s</b></span><span>Speed <b id="sSpd">0.00 m/s</b></span><span>Stops <b id="sStops">0</b></span><span>Attempt <b id="sAtt">1</b></span></div>
+</div>
+
+<div id="side" class="panel ui">
+  <div>
+    <h2>Driver</h2>
+    <div id="drv" style="margin-top:6px"><div id="drvDot"></div><div><div id="drvTxt">Waiting</div><div id="drvSub"></div></div></div>
+  </div>
+  <div>
+    <h2 class="drv">Your signals (driver sees them 0.5 s later)</h2>
+    <div id="sigs" style="margin-top:6px">
+      <i data-s="back">Come back<small id="backSrc"></small></i><i data-s="slow" class="slw">Slow<small id="slowSrc"></small></i><i data-s="left">Hitch left</i><i data-s="right">Hitch right</i><i data-s="fwd">Pull ahead</i><i data-s="stop" class="stp">Stop<small id="stopSrc"></small></i>
+    </div>
+  </div>
+  <div class="drv">
+    <h2>Hitch view</h2>
+    <canvas id="hitch" style="margin-top:6px"></canvas>
+  </div>
+  <div id="hookSide">
+    <h2>Hookup checklist · WSP SWP</h2>
+    <ol id="hookList"></ol>
+    <p id="hookHidden" class="hint">Checklist hidden in normal mode. Do the steps from memory; the result card shows anything missed. Easy mode (E) shows it.</p>
+    <p id="hookCount" class="hint"></p>
+    <div class="rd"><span>Jack</span><b id="hkJack">—</b><span>Tongue weight on</span><b id="hkLoad">—</b></div>
+    <h2 style="margin-top:10px">Mistakes</h2>
+    <ul id="hookErr"></ul>
+  </div>
+  <div class="rd drv">
+    <span>Ball to coupler</span><b id="rDist">—</b>
+    <span>Left / right</span><b id="rLat">—</b>
+    <span>Still to go</span><b id="rLon">—</b>
+    <span>Steering</span><b id="rSteer">—</b>
+  </div>
+</div>
+
+<div id="cam" class="panel ui">
+  <canvas id="camView"></canvas>
+  <div id="camBar"><div id="camDot"></div><div><div id="camTxt">Camera starting…</div><div id="camSub"></div></div><span class="sp"></span><button id="camMinBtn" type="button" title="Show or hide the camera picture">Hide</button></div>
+</div>
+
+<nav id="hookNav" class="panel ui" aria-label="Hookup workspace"><strong id="hookTitle">Hookup</strong><button id="viewMenu" aria-controls="viewDrawer" aria-expanded="false">View</button><button id="checkMenu" aria-controls="side" aria-expanded="false">Checklist</button><button id="mainMenu" aria-controls="hookMenu" aria-expanded="false">Menu</button></nav>
+<section id="viewDrawer" class="panel ui hookDrawer" aria-label="Camera views" hidden><label for="hookAngle">Perspective</label><select id="hookAngle"><option value="pov">First person</option><option value="side">Side orbit</option><option value="close">Hitch close-up</option><option value="lab">Pickup · hitch close-up</option><option value="labWide">Pickup · wide orbit</option><option value="high">High angle</option><option value="top">Top (2D)</option></select><button id="resetAngle">Reset view</button><label id="labCutaway" hidden><input id="cutaway" type="checkbox"> Coupler cutaway</label><small>V: cycle views · Drag or arrows: look · Scroll or + / −: zoom</small></section>
+<section id="hookMenu" class="panel ui hookDrawer" aria-label="Hookup options" hidden><button id="menuGuide" aria-pressed="true">Guide: On</button><button id="guideDetails" type="button" aria-pressed="false">Show guide details</button><button id="sceneOnly" type="button" aria-pressed="false">Clean view</button><button id="allControls" aria-controls="bar" aria-expanded="false">All controls</button><button data-proxy="sameBtn">Restart</button><button data-proxy="newBtn">Backing setup</button><button data-proxy="helpBtn">Help</button></section>
+<div id="driveFrame" aria-hidden="true"></div>
+<div id="cabInterior" aria-hidden="true"><div class="cabGlass"></div><div class="cabDash"></div><div class="cabWheel"><i></i></div><div class="cabVent left"></div><div class="cabVent right"></div></div><div id="cabBezel" aria-hidden="true"></div>
+<nav id="driveBar" class="panel ui" aria-label="Driver mode controls"><strong id="driveLabel">Backup camera</strong><button id="cabLeft" type="button" title="Glance left (Q)">Left mirror</button><button id="cabDash" type="button" title="Look at the dash screen (C)">Dash</button><button id="cabRight" type="button" title="Glance right (E)">Right mirror</button><button id="driveView" type="button">Next view (V)</button><button id="driveRestart" type="button">Restart</button><button id="driveExit" type="button">Exit</button></nav>
+<div id="driveKeys" class="panel ui">↓ Reverse · ← → Steer · ↑ Pull ahead · Shift Slow · Space Park · Q / C / E Look</div>
+<div id="bar" class="panel ui">
+  <div class="grp"><span class="lbl">Signal</span>
+    <button class="sig" data-sig="left" title="Hold ← or A">◀ Hitch left</button>
+    <button class="sig" data-sig="back" title="Hold ↓ or S, or beckon at the camera">Come back</button>
+    <button class="sig" data-sig="slow" title="Hold Shift">Slow</button>
+    <button class="sig" data-sig="right" title="Hold → or D">Hitch right ▶</button>
+    <button class="sig" data-sig="fwd" title="Hold ↑ or W">Pull ahead</button>
+    <button class="sig stop" data-sig="stop" title="Hold Space">■ Stop</button>
+  </div>
+  <div class="grp" id="hookGrp"><span class="lbl">Hookup</span>
+    <button id="hkDown" data-act="down" title="Hold J: crank the jack (lowers the tongue, then lifts the foot)">▼ Crank jack <kbd>J</kbd></button>
+    <button id="hkUp" data-act="up" title="Hold K: crank the other way">▲ <kbd>K</kbd></button>
+    <button id="hkLatch" data-act="latch">Latch <kbd>L</kbd></button>
+    <button id="hkPin" data-act="pin">Pin <kbd>P</kbd></button>
+    <button id="hkStow" data-act="stow">Stow jack <kbd>T</kbd></button>
+    <button id="hkChainD" data-act="chainD">Driver chain</button>
+    <button id="hkChainP" data-act="chainP">Passenger chain</button>
+    <button id="hkInspect" data-act="inspect">Receiver pin <kbd>I</kbd></button>
+    <button id="hkCord" data-act="cord">Cord <kbd>C</kbd></button>
+    <button id="hkLights" data-act="lights">Light check <kbd>B</kbd></button>
+    <button id="hkDone" data-act="finish" class="primary">Done <kbd>↵</kbd></button>
+    <button id="hookGuide" type="button" aria-pressed="true" hidden>Guide: On</button>
+  </div>
+  <span class="sp"></span>
+  <button id="viewBtn" title="V: top view, spotter POV, or 3D orbit">View: Top</button>
+  <button id="camBtn" title="Use hand signals from your webcam">Camera</button>
+  <button id="easyBtn" title="E: truck starts lined up straight">Easy</button>
+  <button id="guideBtn" class="on" title="G">Ball path</button>
+  <button id="sameBtn" title="R">Restart</button>
+  <button id="newBtn" title="N">New setup</button>
+  <button id="cleanBtn" title="H">Hide</button>
+  <button id="helpBtn">Help</button>
+</div>
+
+<div id="toast" class="panel"></div>
+
+<div id="result" class="panel">
+  <h3 id="resH"></h3>
+  <p id="resP"></p>
+  <p id="resS" style="font-size:13px;color:var(--mute)"></p>
+  <div class="btns"><button id="resHook" class="primary" style="display:none">Start hookup ▶</button><button id="resCont">Signal again (reposition)</button><button id="resSame">Restart</button><button id="resNew">New setup</button></div>
+</div>
+
+<div class="modal" id="helpModal"><div class="card panel">
+  <h2>How it works</h2>
+  <p>You are the <b>spotter</b>. The truck driver can't see the hitch. You can. The driver only does what your signals say, about half a second after you give them, like a real driver watching a mirror.</p>
+  <h3>Hand signals at the camera</h3>
+  <ul>
+    <li><b>Get ready:</b> raise your hand, palm toward your face, and hold it still for half a second. The ring around your palm turns green.</li>
+    <li><b>Come back:</b> beckon, waving your fingers back toward yourself. The driver reverses while you keep beckoning.</li>
+    <li><b>Slow:</b> arm out, palm facing the ground (hold it, or push down gently). The driver creeps back. Slow only keeps a reverse going; it won't start the truck from a stop.</li>
+    <li><b>Stop:</b> flat palm facing the camera, fingers up, held still. The driver brakes within about half a second. Hold it 1 s near the trailer and the driver parks. A stop cancels the beckon; beckon again to restart.</li>
+    <li>Only one signal counts at a time: stop beats slow, slow beats come back. Losing sight of your hand also stops the driver.</li>
+    <li>After dropping your hand, you need the ready pose again before the next beckon counts.</li>
+  </ul>
+  <h3>Keyboard and buttons (work alongside your hands)</h3>
+  <ul>
+    <li><b>Come back</b> (<kbd>↓</kbd> or <kbd>S</kbd>): same as beckoning, if you're not using the camera.</li>
+    <li><b>Slow</b> (<kbd>Shift</kbd>): driver creeps back. Use it with your beckon for the last metre.</li>
+    <li><b>Hitch left / right</b> (<kbd>←</kbd> <kbd>→</kbd>): driver turns the wheel so the ball moves that way on screen while reversing.</li>
+    <li><b>Pull ahead</b> (<kbd>↑</kbd> or <kbd>W</kbd>): short move forward to straighten out.</li>
+    <li><b>Stop</b> (<kbd>Space</kbd>): firm stop. Hold it for 1 s near the trailer and the driver puts it in park.</li>
+  </ul>
+  <h3>Easy mode</h3>
+  <p><b>Easy</b> (<kbd>E</kbd>) starts the truck dead straight behind the trailer, so the ball is already on the coupler line. You only judge distance: come back, slow, stop. <b>Normal</b> adds a random offset and angle so you also steer.</p>
+  <h3>Views</h3>
+  <p><b>View</b> (<kbd>V</kbd>) cycles through three views. <b>Top</b>: the original overhead view. <b>Spotter</b>: first person, standing where the procedure puts you (driver's side, in the driver's mirror, clear of the truck). Your gloved arms act out each signal; drag to look around, double-click to recentre. <b>3D</b>: third person; see yourself signalling and the driver in the cab. Drag to orbit, scroll to zoom.</p>
+  <h3>Phase 4: hook up in first person</h3>
+  <p>Hookup opens in Spotter view if WebGL is available. The gloves follow your existing hookup keys. Drag to look around, double-click to recentre, or press <kbd>V</kbd> to change views. The webcam does not control hookup. In Keyboard only, the guide shows the next key and why it matters. Use Menu → Guide to switch to practice without the guide. Menu → All controls opens the full button set. Esc puts down a selected chain.</p>
+  <p>Once the truck is parked with the ball lined up, press <b>Start hookup</b> (or <kbd>Enter</kbd>). Click the glowing parts in any view, or use the buttons and keys:</p>
+  <ul>
+    <li><kbd>J</kbd> (hold) cranks the jack: the tongue comes down onto the ball, then the truck takes the weight, then the foot lifts. <kbd>K</kbd> cranks the other way (use it for a lift test once latched).</li>
+    <li><kbd>L</kbd> latch · <kbd>P</kbd> pin · <kbd>T</kbd> stow the jack · <kbd>1</kbd>/<kbd>2</kbd> pick up the driver/passenger chain, then <kbd>1</kbd>/<kbd>2</kbd> for the loop (cross them) · <kbd>I</kbd> check the receiver pin · <kbd>C</kbd> cord · <kbd>B</kbd> light check · <kbd>Enter</kbd> done.</li>
+    <li>Out-of-order steps are blocked and logged as mistakes (latching before the coupler is on the ball, pinning before latching, stowing the jack before the latch is pinned, a light check with no cord, and hands on the coupler, chains or cord while the jack is moving: a pinch point). Easy mode shows the checklist; normal mode hides it.</li>
+  </ul>
+  <h3>Goal</h3>
+  <p>Stop with the ball within 5 cm of the coupler socket without touching the trailer.</p>
+  <h3>Keys</h3>
+  <p><kbd>V</kbd> view · <kbd>E</kbd> easy mode · <kbd>G</kbd> ball path · <kbd>R</kbd> restart · <kbd>N</kbd> new setup · <kbd>H</kbd> hide UI · <kbd>F</kbd> full screen</p>
+  <h3>Procedure basis</h3>
+  <p style="font-size:13px">Based on WSP Trailer Hitching &amp; Towing SWP (PRO-64-1129): spotter signals stop when ball and socket line up, waits for park, and repeats if not lined up. Camera stays on this computer; nothing is recorded or sent.</p>
+  <div class="foot"><button class="primary" data-close="helpModal">Got it</button></div>
+</div></div>
+
+<div id="start">
+  <div class="card panel">
+    <h1>Hitch Spotter <span>Spot a truck back to a trailer, then hook it up</span></h1>
+    <p>The driver is reversing blind. Signal at your webcam to bring the truck back and stop when the hitch ball sits right under the coupler. In easy mode you don't need the keyboard at all.</p>
+    <div class="gest">
+      <div>Ready</div><div>Hand up, palm toward you, hold still until the ring turns green.</div>
+      <div>Come back</div><div>Beckon. Keep beckoning to keep the truck moving.</div>
+      <div style="color:var(--warn)">Slow</div><div>Arm out, palm facing the ground. The truck creeps back.</div>
+      <div style="color:var(--bad)">Stop</div><div>Flat palm to the camera, fingers up. Hold 1 s at the trailer to park.</div>
+      <div>Steer</div><div>← → keys (normal mode).</div>
+    </div>
+    <div class="modes"><label><input type="radio" name="mode" value="easy" checked> <b>Easy</b> · truck starts lined up straight</label><label><input type="radio" name="mode" value="normal"> <b>Normal</b> · random offset and angle</label></div>
+    <div class="btns"><button id="startCam" class="primary">Start with camera</button><button id="startKb">Keyboard only</button><button id="practice" type="button">Practice hookup</button><button id="driveStart" type="button">Drive &amp; hook up</button></div><p>Practice hookup skips backing. Pickup views need internet; original views work offline.</p>
+    <div class="status" id="startStatus">Camera mode works best in Chrome or Edge, 1 to 2 m from the webcam, in good light. Needs internet to load the hand tracker.</div>
+  </div>
+</div>
+<script>
+// ================= SIGNAL ENGINE =================
+// Come back (beckon) = Wave Lab v6 detector, unchanged.
+// Stop  = open palm facing the camera, fingers up, held still.   Overrides everything.
+// Slow  = palm facing the ground (arm out, pushing down), held.   Driver creeps back.
+// Input frames: {t, h:[{s:'R'|'L', lm:[63 image coords], wl:[63 world coords]}]}
+// Output per frame: {on, armed, anyHand, hands:{R|L:{sig,state,on,lm,armed,readyP}}}
+const BeckonEngine=(()=>{
+  const D2R=Math.PI/180, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const DEF={ready:true,readyDur:0.5,readyTilt:10,readyMove:0.25,dropMove:1.0,dupGate:0.5,jerk:0.05,
+    startAmp:14,startDur:1.0,chain:0.6,maxHold:1.8,amp:14,maxDur:1.6,hold:0.9,need:2,mincut:1.0,beta:0.02,
+    latRatio:2.0,maxTravel:1.4,flipFacing:false,flipLabel:false,
+    stop:true,stopFace:-0.5,stopUp:50,stopWin:0.3,stopMove:0.2,stopTilt:10,stopOn:0.15,stopOff:0.3,stopFaceOff:0.1,
+    slow:true,slowFace:0.6,slowFz:0.4,slowFy:0.6,slowLow:0.95,slowOn:0.45,slowOff:0.35};
+  const P={...DEF}; let AR=16/9;
+
+  class OneEuro{
+    constructor(){ this.x=null; this.dx=0; this.t=0; }
+    filter(x,t){
+      if(this.x===null||t-this.t>0.5){ this.x=x; this.dx=0; this.t=t; return x; }
+      const dt=Math.max(1e-3,t-this.t); this.t=t; const a=c=>{ const r=2*Math.PI*c*dt; return r/(r+1); };
+      this.dx+=a(1.0)*((x-this.x)/dt-this.dx); const c=P.mincut+P.beta*Math.abs(this.dx);
+      this.x+=a(c)*(x-this.x); return this.x;
+    }
+  }
+  const pt=(a,i)=>({x:a[i*3],y:a[i*3+1],z:a[i*3+2]});
+  function feats(h){
+    const w0=pt(h.wl,0), t12=pt(h.wl,12), w5=pt(h.wl,5), w17=pt(h.wl,17);
+    const vx=t12.x-w0.x, vy=t12.y-w0.y, vz=t12.z-w0.z;
+    const pitch=Math.atan2(vz,-vy)/D2R, lat=Math.atan2(vx,-vy)/D2R;   // fingertip tilt toward/away from camera, and side to side
+    const ax=w5.x-w0.x, ay=w5.y-w0.y, bx=w17.x-w0.x, by=w17.y-w0.y, nz=ax*by-ay*bx;
+    let palmCam = h.s==='R' ? nz<0 : nz>0; if(P.flipFacing) palmCam=!palmCam;
+    const l0=pt(h.lm,0), l9=pt(h.lm,9), hl=Math.hypot((l9.x-l0.x)*AR,l9.y-l0.y);
+    const sgn=h.s==='L'?-1:1;
+    const n=[sgn*((w5.y-w0.y)*(w17.z-w0.z)-(w5.z-w0.z)*(w17.y-w0.y)), sgn*((w5.z-w0.z)*(w17.x-w0.x)-(w5.x-w0.x)*(w17.z-w0.z)), sgn*nz];
+    const nl=Math.hypot(...n)||1;                       // palm normal: z<0 palm faces the camera, y>0 palm faces the ground
+    const up=Math.atan2((l9.x-l0.x)*AR,-(l9.y-l0.y))/D2R; // 0 = fingers straight up in the picture
+    const fl=Math.hypot(vx,vy,vz)||1;                     // finger direction: fz>0 points away from the camera, fy>0 points down
+    return {pitch,lat,back:!palmCam,wx:l0.x*AR,wy:l0.y,hl:Math.max(hl,1e-3),nzc:n[2]/nl,nyc:n[1]/nl,up,fz:vz/fl,fy:vy/fl};
+  }
+
+  class Det{
+    constructor(){ this.disarms=[]; this.arms=[]; this.reset(); this.stopOn=false; this.slowOn=false; this.ps={}; }
+    // held poses (stop, slow): condition must hold `on` s to switch on, and fail `off` s to switch off
+    pose(t,key,cond,onS,offS){ const p=this.ps[key]=this.ps[key]||{on:false,c0:null,b0:null};
+      if(cond){ p.b0=null; if(p.c0==null) p.c0=t; if(!p.on&&t-p.c0>=onS) p.on=true; }
+      else { p.c0=null; if(p.on){ if(p.b0==null) p.b0=t; if(t-p.b0>=offS) p.on=false; } }
+      p.prog=p.on?1:p.c0==null?0:clamp((t-p.c0)/onS,0,1); return p.on; }
+    updatePoses(t,f){
+      this.nz=this.nz==null?f.nzc:this.nz+0.5*(f.nzc-this.nz); this.ny=this.ny==null?f.nyc:this.ny+0.5*(f.nyc-this.ny);
+      const w=this.buf.filter(b=>b.t>=t-P.stopWin-1e-6); let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,s0=1e9,s1=-1e9,l0=1e9,l1=-1e9,hl=0;
+      for(const b of w){ x0=Math.min(x0,b.wx); x1=Math.max(x1,b.wx); y0=Math.min(y0,b.wy); y1=Math.max(y1,b.wy); s0=Math.min(s0,b.s); s1=Math.max(s1,b.s); l0=Math.min(l0,b.l); l1=Math.max(l1,b.l); hl+=b.hl; }
+      hl/=Math.max(1,w.length);
+      const still=w.length>=2&&Math.hypot(x1-x0,y1-y0)/hl<=P.stopMove&&s1-s0<=P.stopTilt&&l1-l0<=P.stopTilt;
+      this.stopC={face:this.nz<P.stopFace, up:Math.abs(f.up)<P.stopUp, still};
+      // stop releases fast once the palm turns away (0.1 s), slower for a little wobble while still facing (0.3 s)
+      const sp=this.ps.stop; const wasOn=sp&&sp.on;
+      this.stopOn=P.stop&&this.pose(t,'stop',this.stopC.face&&this.stopC.up&&still,P.stopOn,(this.stopC.face&&this.stopC.up)?P.stopOff:P.stopFaceOff);
+      if(wasOn&&this.ps.stop.on&&!(this.stopC.face&&this.stopC.up)&&this.ps.stop.b0!=null&&t-this.ps.stop.b0>=P.stopFaceOff){ this.ps.stop.on=false; this.stopOn=false; }
+      // slow: palm faces the ground and the fingers point out to the side or toward the camera (not curled back toward you, as when a hand drops)
+      this.slowC={face:this.ny>P.slowFace, fingers:f.fz<P.slowFz&&f.fy<P.slowFy, low:f.wy<P.slowLow};
+      this.slowOn=P.slow&&this.pose(t,'slow',this.slowC.face&&this.slowC.fingers&&this.slowC.low,P.slowOn,P.slowOff);
+    }
+    reset(){ this.f=new OneEuro(); this.lf=new OneEuro(); this.buf=[]; this.swings=[]; this.mode=0; this.ext=null; this.extT=0; this.cur=0; this.curT=0; this.nearT=0;
+      this.armT=null; this.readyP=0; this.on=false; this.onT=0; this.offT=-99; this.runReg=false; this.lastValid=-99; this.lastSeen=-99;
+      this.state='nohand'; this.sig=0; this.lat=0; this.f0=null; this.nz=null; this.ny=null; this.stopOn=false; this.slowOn=false; this.ps={}; }
+    update(t,f){
+      if(t-this.lastSeen>0.5){ const keep=this.swings, was=this.armT!=null, ls=this.lastSeenPrev; this.reset(); this.swings=keep; if(was) this.disarms.push({t:ls??t,why:'lost'}); this.offT=t; }
+      this.lastSeenPrev=t; this.lastSeen=t; this.f0=f;
+      const s=this.f.filter(f.pitch,t), l=this.lf.filter(f.lat,t); this.sig=s; this.lat=l;
+      this.buf.push({t,s,l,wx:f.wx,wy:f.wy,hl:f.hl}); while(this.buf.length&&this.buf[0].t<t-4) this.buf.shift();
+      this.updateReady(t); this.updatePoses(t,f);
+      const h=Math.max(4,P.amp*0.35);
+      if(this.ext===null){ this.ext=s; this.extT=t; this.mode=0; return; }
+      if(this.mode===0){
+        if(Math.abs(s-this.ext)>=h){ this.mode=Math.sign(s-this.ext); this.cur=s; this.curT=t; this.nearT=t; this.runReg=false; }
+        else if(t-this.extT>P.maxDur){ this.ext=s; this.extT=t; }
+        return;
+      }
+      const up=this.mode===1;
+      if(up? s>this.cur : s<this.cur){ this.cur=s; this.curT=t; this.nearT=t; }
+      else if(Math.abs(s-this.cur)<h*0.3) this.nearT=t;
+      if(!this.runReg && Math.abs(this.cur-this.ext)>=P.amp && this.curT-this.extT<=P.maxDur){ this.register(t); this.runReg=true; }
+      if(up? this.cur-s>=h : s-this.cur>=h){
+        if(!this.runReg) this.register(t);
+        else { const sw=this.swings.at(-1); if(sw){ sw.amp=Math.abs(this.cur-this.ext); sw.dur=this.curT-this.extT; sw.t1=this.curT; sw.v=this.cur; } }
+        this.ext=this.cur; this.extT=this.nearT; this.mode=-this.mode; this.cur=s; this.curT=t; this.nearT=t; this.runReg=false;
+      }
+    }
+    // READY POSE: hand up and still for readyDur arms the hand. A big wrist move while not beckoning, or losing the hand, disarms it.
+    updateReady(t){
+      if(!P.ready){ this.armT=this.armT??-99; this.readyP=1; return; }
+      const win=this.buf.filter(b=>b.t>=t-P.readyDur-1e-6), hl=win.reduce((a,b)=>a+b.hl,0)/Math.max(1,win.length);
+      let smin=1e9,smax=-1e9,xmin=1e9,xmax=-1e9,ymin=1e9,ymax=-1e9;
+      for(const b of win){ smin=Math.min(smin,b.s); smax=Math.max(smax,b.s); xmin=Math.min(xmin,b.wx); xmax=Math.max(xmax,b.wx); ymin=Math.min(ymin,b.wy); ymax=Math.max(ymax,b.wy); }
+      const move=Math.hypot(xmax-xmin,ymax-ymin)/hl, still=smax-smin<=P.readyTilt&&move<=P.readyMove;
+      if(this.armT==null){
+        let k=this.buf.length-1, t0=t, a=1e9,b=-1e9,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+        for(;k>=0;k--){ const q=this.buf[k]; a=Math.min(a,q.s); b=Math.max(b,q.s); x0=Math.min(x0,q.wx); x1=Math.max(x1,q.wx); y0=Math.min(y0,q.wy); y1=Math.max(y1,q.wy);
+          if(b-a>P.readyTilt||Math.hypot(x1-x0,y1-y0)/hl>P.readyMove) break; t0=q.t; if(t-t0>=P.readyDur) break; }
+        this.readyP=clamp((t-t0)/P.readyDur,0,1);
+        if(still&&win.length>=3&&win[0].t<=t-P.readyDur+0.07){ this.armT=t; this.readyP=1; this.arms.push(t); }
+      } else if(!this.on){
+        const w2=this.buf.filter(b=>b.t>=t-0.6); let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+        for(const q of w2){ x0=Math.min(x0,q.wx); x1=Math.max(x1,q.wx); y0=Math.min(y0,q.wy); y1=Math.max(y1,q.wy); }
+        if(Math.hypot(x1-x0,y1-y0)/hl>P.dropMove){ this.armT=null; this.readyP=0; this.disarms.push({t,why:'drop'}); }
+      }
+    }
+    register(tc){
+      const amp=Math.abs(this.cur-this.ext), dur=this.curT-this.extT;
+      let lmin=1e9,lmax=-1e9,xmin=1e9,xmax=-1e9,ymin=1e9,ymax=-1e9,hl=0,n=0;
+      for(const b of this.buf) if(b.t>=this.extT-1e-6&&b.t<=this.curT+1e-6){ lmin=Math.min(lmin,b.l); lmax=Math.max(lmax,b.l);
+        xmin=Math.min(xmin,b.wx); xmax=Math.max(xmax,b.wx); ymin=Math.min(ymin,b.wy); ymax=Math.max(ymax,b.wy); hl+=b.hl; n++; }
+      const latR=n?lmax-lmin:0, trav=n?Math.hypot(xmax-xmin,ymax-ymin)/(hl/n):0;
+      const kind = amp<P.amp?'small' : dur>P.maxDur?'slow' : (P.jerk>0&&dur<P.jerk)?'jerk' : latR>amp*P.latRatio?'side' : trav>P.maxTravel?'move' : 'ok';
+      if(kind==='small') return;
+      this.swings.push({t0:this.extT,t1:this.curT,tc,amp,dur,kind,v:this.cur,latR,trav});
+      while(this.swings.length&&this.swings[0].tc<tc-90) this.swings.shift();
+      if(kind==='ok') this.lastValid=tc;
+    }
+    evalState(t,present){
+      if(!present && t-this.lastSeen>0.25){ if(this.on) this.offT=t; this.on=false; this.stopOn=false; this.slowOn=false; this.ps={}; this.state='nohand'; return; }
+      const win=P.maxDur*2+0.5;
+      // start: the last `need` qualifying swings, made after the ready pose, must follow each other back to back
+      const cand=this.armT==null?[]:this.swings.filter(s=>s.kind==='ok'&&t-s.tc<=win&&s.tc>this.offT&&s.tc>this.armT&&s.amp>=P.startAmp&&s.dur<=P.startDur);
+      let ok=0; if(cand.length){ ok=1; for(let i=cand.length-1;i>0&&ok<P.need;i--){ if(cand[i].t0-cand[i-1].t1<=P.chain) ok++; else break; } }
+      const bad=this.swings.filter(s=>(s.kind==='side'||s.kind==='move')&&t-s.tc<=2).length;
+      // stop: no counted swing for `hold`, stretched for slow rhythms (1.3 x the usual gap, up to maxHold)
+      const rec=this.swings.filter(s=>s.kind==='ok'&&t-s.tc<=4); let hold=P.hold;
+      if(rec.length>=2){ const g=[]; for(let i=1;i<rec.length;i++) g.push(rec[i].tc-rec[i-1].tc); g.sort((a,b)=>a-b); hold=clamp(1.3*g[g.length>>1],P.hold,P.maxHold); }
+      this.holdNow=hold;
+      if(this.on){ if(t-this.lastValid>hold||bad>=2){ this.on=false; this.offT=t; } }
+      else if(ok>=P.need&&bad<2&&present){ this.on=true; this.onT=t; }   // never switch on for a hand that isn't in view
+      this.state=this.on?'beckon':bad>=2?'reject':this.armT==null?'unarmed':ok>0?'maybe':'idle';
+    }
+  }
+
+  // hand identity: drop "ghost" hands (same fingertips as the real hand), then keep R/L steady between frames
+  const hsize=h=>Math.max(1e-3,Math.hypot((h.lm[27]-h.lm[0])*AR,h.lm[28]-h.lm[1]));
+  function assignOld(E,hs,t){
+    if(hs.length!==2) return hs;
+    const pR=E.last.R, pL=E.last.L, fresh=q=>q&&t-q.t<0.4;
+    if(!fresh(pR)||!fresh(pL)) return hs;
+    const d=(h,q)=>Math.hypot(h.lm[0]-q.x,h.lm[1]-q.y);
+    const keep=d(hs[0],pR)+d(hs[1],pL), swap=d(hs[0],pL)+d(hs[1],pR);
+    return keep<=swap?[{...hs[0],s:'R'},{...hs[1],s:'L'}]:[{...hs[0],s:'L'},{...hs[1],s:'R'}];
+  }
+  function assign(E,fr){
+    let hs=fr.h.slice();
+    if(P.dupGate>0&&hs.length===2){ const [a,b]=hs, sz=Math.min(hsize(a),hsize(b));
+      const tip=[4,8,12,16,20].map(i=>Math.hypot((a.lm[i*3]-b.lm[i*3])*AR,a.lm[i*3+1]-b.lm[i*3+1])).sort((x,y)=>x-y)[2];
+      if(tip<P.dupGate*sz){ E.dups++;
+        const tr=['R','L'].map(k=>E.last[k]).filter(q=>q&&fr.t-q.t<0.4);
+        if(tr.length){ const c=h=>Math.min(...tr.map(q=>Math.hypot((h.lm[0]-q.x)*AR,h.lm[1]-q.y))); hs=[c(a)<=c(b)?a:b]; }
+        else hs=[a.lm[1]<=b.lm[1]?a:b]; } }
+    return assignOld(E,hs,fr.t);
+  }
+  const newEngine=()=>({dets:{R:new Det(),L:new Det()},last:{},dups:0});
+  function engineStep(E,fr){
+    const hs=assign(E,fr);
+    for(const h of hs) E.last[h.s]={x:h.lm[0],y:h.lm[1],t:fr.t};
+    const out={t:fr.t,on:false,maybe:false,armed:false,anyHand:false,stop:false,slow:false,hands:{}};
+    for(const side of ['R','L']){ const d=E.dets[side], h=hs.find(q=>q.s===side); d._h=h; if(h) d.update(fr.t,feats(h)); }
+    const stopNow=E.dets.R.stopOn||E.dets.L.stopOn;
+    for(const side of ['R','L']){
+      const d=E.dets[side], h=d._h;
+      // a stop cancels any beckon in progress: beckoning has to start again (a fresh chain of swings) after the stop
+      if(stopNow){ if(d.on) d.on=false; d.offT=fr.t; }
+      d.evalState(fr.t,!!h);
+      if(h){ out.hands[side]={sig:d.sig,state:d.state,on:d.on,lm:h.lm,armed:d.armT!=null,readyP:d.readyP,stop:d.stopOn,slow:d.slowOn,
+          stopP:d.ps.stop?.prog||0,slowP:d.ps.slow?.prog||0,nz:d.nz,ny:d.ny}; out.anyHand=true; out.armed=out.armed||d.armT!=null; }
+      out.on=out.on||d.on; out.maybe=out.maybe||d.state==='maybe'; out.stop=out.stop||d.stopOn; out.slow=out.slow||d.slowOn;
+    }
+    // the one signal the driver acts on: stop > slow > come back
+    out.signal=out.stop?'stop':out.slow?'slow':out.on?'back':'none';
+    return out;
+  }
+  return {P,DEF,feats,newEngine,engineStep,setAR:v=>{AR=v;},getAR:()=>AR};
+})();
+const SignalEngine=BeckonEngine;
+</script>
+<script>
+(() => {
+// ================= CONSTANTS =================
+const D2R = Math.PI/180, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
+const TK = { L:3.68, fo:1.0, ro:1.25, ball:1.50, w:2.03, maxSteer:32*D2R, steerRate:28*D2R };
+const TR = { tongue:1.3, box:4.2, w:2.0, axle:-3.75, jack:-0.45 };
+const DRV = { delay:0.5, vBack:0.70, vSlow:0.22, vFwd:0.35, acc:0.55, dec:1.4, decStop:3.0, parkHold:1.0, parkRange:1.0 };
+const PASS = 0.05;
+const SIGS = ['back','slow','left','right','fwd','stop'];
+
+// ================= STATE =================
+const S = {
+  state:'run', t:0, attempt:1, stops:0, wasMoving:false, maxV:0,
+  tk:{x:0,y:0,th:-Math.PI/2,v:0,d:0}, tr:{x:0,y:0,ph:-Math.PI/2},
+  sig:{}, hist:[], cmd:{}, stopHeld:0, guide:true, setup:null, result:null, toastAt:{},
+  cam:{s:20,cx:0,cy:0,init:false}, src:{}, lastBackT:-99, handSlowIgnored:false, easy:(()=>{ try{ return localStorage.getItem('hitchEasy')!=='0'; }catch(e){ return true; } })()
+};
+SIGS.forEach(k=>{S.sig[k]=false;S.cmd[k]=false;});
+
+let seed = 7;
+const rnd = () => { seed=(seed*16807)%2147483647; return seed/2147483647; };
+function newSetup(){
+  if(practiceOnly) setView('top',true,false);
+  practiceOnly=false; $('newBtn').textContent='New setup';
+  seed = (Date.now()%2147483646)+1;
+  // easy: truck parked dead straight behind the trailer, ball on the coupler line. Only distance changes.
+  S.setup = S.easy ? { trX:0, trPh:-Math.PI/2, tkX:0, tkDist:7+rnd()*3, tkTh:-Math.PI/2 }
+                   : { trX:(rnd()-.5)*2.4, trPh:-Math.PI/2+(rnd()-.5)*16*D2R, tkX:(rnd()-.5)*2.4, tkDist:7+rnd()*3, tkTh:-Math.PI/2+(rnd()-.5)*14*D2R };
+  restart();
+}
+function restart(){
+  overshoot=0; driveReview='';
+  const u=S.setup;
+  S.tr={x:u.trX,y:0,ph:u.trPh};
+  const th=u.tkTh, bx=u.tkX, by=-u.tkDist;
+  S.tk={x:bx+TK.ball*Math.cos(th), y:by+TK.ball*Math.sin(th), th, v:0, d:0};
+  S.state='run'; S.t=0; S.stops=0; S.maxV=0; S.wasMoving=false; S.stopHeld=0; S.hist=[]; S.result=null;
+  SIGS.forEach(k=>S.cmd[k]=false); S.attempt=1; S.cam.init=false;
+  if(S.hook){ resetLightCheck(S.hook); S.hook=H0(); TRAIL.key=''; document.body.classList.remove('hookup'); }
+  $('result').style.display='none';
+  if(practiceOnly) practiceAligned();
+  if(driverMode){drivePerspective='dash';setView('chase',true,false);driveDisplay();}
+}
+
+// ================= GEOMETRY =================
+const hd = th => [Math.cos(th), Math.sin(th)];
+function toWorld(o,th,lx,ly){ const c=Math.cos(th),s=Math.sin(th); return [o[0]+lx*c-ly*s, o[1]+lx*s+ly*c]; }
+function ballPos(tk=S.tk){ const h=hd(tk.th); return [tk.x-TK.ball*h[0], tk.y-TK.ball*h[1]]; }
+function truckPoly(tk=S.tk){ return [[-TK.ro,-TK.w/2],[TK.L+TK.fo,-TK.w/2],[TK.L+TK.fo,TK.w/2],[-TK.ro,TK.w/2]].map(p=>toWorld([tk.x,tk.y],tk.th,p[0],p[1])); }
+function trailerBox(){ const t=S.tr, f=-TR.tongue, b=f-TR.box; return [[f,-TR.w/2],[f,TR.w/2],[b,TR.w/2],[b,-TR.w/2]].map(p=>toWorld([t.x,t.y],t.ph,p[0],p[1])); }
+function aFrame(){ const t=S.tr; const c=toWorld([t.x,t.y],t.ph,.06,0); return [[c,toWorld([t.x,t.y],t.ph,-TR.tongue,-.9)],[c,toWorld([t.x,t.y],t.ph,-TR.tongue,.9)]]; }
+// ball offset from the coupler in the trailer frame: lon>0 = still short, lat>0 = ball right on screen
+function offset(){
+  const b=ballPos(), t=S.tr, rx=b[0]-t.x, ry=b[1]-t.y, u=hd(t.ph);
+  return { lon: rx*u[0]+ry*u[1], lat: rx*-u[1]+ry*u[0], d: Math.hypot(rx,ry) };
+}
+function inPoly(p,P){ let ins=false; for(let i=0,j=P.length-1;i<P.length;j=i++){ const a=P[i],b=P[j];
+  if(((a[1]>p[1])!==(b[1]>p[1])) && p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0]) ins=!ins; } return ins; }
+function segX(a,b,c,d){ const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));
+  return o(a,b,c)!==o(a,b,d) && o(c,d,a)!==o(c,d,b); }
+function polyHit(P,Q){ for(let i=0;i<P.length;i++) for(let j=0;j<Q.length;j++) if(segX(P[i],P[(i+1)%P.length],Q[j],Q[(j+1)%Q.length])) return true;
+  return inPoly(P[0],Q)||inPoly(Q[0],P); }
+function collision(){
+  const T=truckPoly();
+  const coup=toWorld([S.tr.x,S.tr.y],S.tr.ph,.06,0);
+  if(inPoly(coup,T)) return 'The bumper hit the coupler. Signal stop earlier.';
+  for(const [a,b] of aFrame()) for(let i=0;i<4;i++) if(segX(a,b,T[i],T[(i+1)%4])) return 'The truck hit the trailer tongue. Line up the ball before closing in.';
+  if(polyHit(T,trailerBox())) return 'The truck hit the trailer.';
+  return null;
+}
+
+// ================= DRIVER =================
+function recordSignals(){
+  S.hist.push({t:S.t, s:{...S.sig}});
+  while(S.hist.length>2 && S.hist[1].t<=S.t-DRV.delay) S.hist.shift();
+  const h=S.hist[0]; if(h && h.t<=S.t-DRV.delay) S.cmd={...h.s};
+}
+function driverStep(dt){
+  const tk=S.tk, c=driverMode?{...S.sig,slow:S.sig.back&&S.sig.slow}:S.cmd;
+  let vT=0, a=DRV.dec;
+  if(c.stop){ vT=0; a=DRV.decStop; }
+  else if(c.back||c.slow) { vT=-(c.slow?DRV.vSlow:DRV.vBack); a=DRV.acc; }
+  else if(c.fwd){ vT=DRV.vFwd; a=DRV.acc; }
+  if(Math.abs(vT)<Math.abs(tk.v) || Math.sign(vT)!==Math.sign(tk.v)) a=Math.max(a, c.stop?DRV.decStop:DRV.dec);
+  tk.v += clamp(vT-tk.v,-a*dt,a*dt);
+  const dT = c.left&&!c.right ? -TK.maxSteer : c.right&&!c.left ? TK.maxSteer : 0;
+  tk.d += clamp(dT-tk.d,-TK.steerRate*dt,TK.steerRate*dt);
+  const n=4, h=dt/n;
+  for(let k=0;k<n;k++){ const u=hd(tk.th); tk.x+=tk.v*u[0]*h; tk.y+=tk.v*u[1]*h; tk.th+=tk.v*Math.tan(tk.d)/TK.L*h; }
+  const moving=Math.abs(tk.v)>.01;
+  if(moving) S.wasMoving=true; else if(S.wasMoving){ S.wasMoving=false; S.stops++; }
+  S.maxV=Math.max(S.maxV,-tk.v);
+  if(c.stop && !moving){ S.stopHeld+=dt; if(S.stopHeld>=DRV.parkHold && offset().d<DRV.parkRange) park(); }
+  else S.stopHeld=0;
+}
+function park(){
+  const u=hd(S.tk.th), r=(Math.random()*2-1)*.02; S.tk.x+=u[0]*r; S.tk.y+=u[1]*r; S.tk.v=0;
+  S.state='parked'; clunk(); showResult();
+}
+
+// ================= RESULT =================
+const cm = v => `${Math.round(Math.abs(v)*100)} cm`;
+function showResult(crash){
+  const o=offset(), el=$('result');
+  if(crash){ $('resH').innerHTML='<span style="color:var(--bad)">Contact</span>'; $('resP').textContent=crash; $('resCont').style.display='none'; $('resHook').style.display='none'; }
+  else{
+    const ok=o.d<=PASS;
+    $('resH').innerHTML= ok?'<span style="color:var(--ok)">Lined up</span>':'<span style="color:var(--warn)">Not lined up</span>';
+    const lat= Math.abs(o.lat)<.005?'centred':`${cm(o.lat)} ${o.lat>0?'right':'left'}`;
+    const lon= Math.abs(o.lon)<.005?'on target':`${cm(o.lon)} ${o.lon>0?'short':'past'}`;
+    $('resP').innerHTML= ok ? `Ball is ${cm(o.d)} from the socket (${lat}, ${lon}). Lowering the jack will seat the coupler on the ball.`
+      : `Ball is ${cm(o.d)} from the socket (${lat}, ${lon}). Per the procedure, signal the driver again and repeat until it lines up.`;
+    $('resCont').style.display= ok?'none':'';
+    $('resHook').style.display= ok?'':'none'; $('resHook').textContent='Start hookup ▶';
+    if(ok) chime(); S.result={ok,d:o.d};
+  }
+  $('resS').textContent=`Time ${S.t.toFixed(1)} s · ${S.stops} stop${S.stops===1?'':'s'} · top reversing speed ${S.maxV.toFixed(2)} m/s.${o.d<=PASS&&!crash?' Next: hook up the trailer (Enter).':''}`;
+  if(driverMode){
+    const past=Math.max(overshoot,-o.lon,0);
+    driveReview=`Final alignment: ${cm(o.d)} off centre. ${past>=.005?'Maximum overshoot near the hitch: '+cm(past)+'.':'No measurable overshoot near the hitch.'}`;
+    $('resS').textContent=driveReview+' '+$('resS').textContent;
+    if(!crash&&!S.result?.ok){$('resCont').textContent='Reposition'; $('resP').textContent='Reposition and try again. Press Enter to resume driving.';}
+  } else $('resCont').textContent='Signal again (reposition)';
+  el.style.display='block';
+}
+
+// ================= SOUND =================
+const A={ctx:null};
+function initAudio(){ if(A.ctx) return; try{ const ctx=new (window.AudioContext||window.webkitAudioContext)(); A.ctx=ctx;
+  A.master=ctx.createGain(); A.master.gain.value=.6; A.master.connect(ctx.destination);
+  const o=ctx.createOscillator(); o.type='sawtooth'; o.frequency.value=38; const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=180;
+  A.eng=ctx.createGain(); A.eng.gain.value=.05; o.connect(lp).connect(A.eng).connect(A.master); o.start(); A.engO=o;
+  const b=ctx.createOscillator(); b.type='square'; b.frequency.value=1050; A.beep=ctx.createGain(); A.beep.gain.value=0; b.connect(A.beep).connect(A.master); b.start();
+ }catch(e){ A.ctx=null; } }
+function blip(freq,dur,gain,when=0,type='sine',slide=0){ if(!A.ctx) return; const c=A.ctx,t=c.currentTime+when,o=c.createOscillator(),g=c.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq,t); if(slide) o.frequency.exponentialRampToValueAtTime(freq*slide,t+dur);
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(gain,t+.004); g.gain.exponentialRampToValueAtTime(.0001,t+dur); o.connect(g).connect(A.master); o.start(t); o.stop(t+dur+.02); }
+function clunk(){ blip(90,.35,.5,0,'triangle',.5); blip(60,.5,.35,.03,'sine',.6); }
+function chime(){ blip(660,.25,.12); blip(880,.3,.1,.08); blip(1320,.4,.08,.16); }
+function audioStep(){ if(!A.ctx) return; const v=Math.abs(S.tk.v), t=A.ctx.currentTime;
+  A.engO.frequency.setTargetAtTime(38+v*30,t,.2); A.eng.gain.setTargetAtTime(S.state==='parked'?.02:.05+v*.06,t,.2);
+  const on = S.tk.v<-.02 && (S.t%1)<.5; A.beep.gain.setTargetAtTime(on?.05:0,t,.01); }
+
+// ================= UI HELPERS =================
+const $ = id => document.getElementById(id);
+let toastT=0; function toast(m,ms=1800){ const t=$('toast'); t.innerHTML=m; t.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display='none',ms); }
+function coach(key,msg,every=6){ if(S.t-(S.toastAt[key]??-99)<every) return; S.toastAt[key]=S.t; toast(msg,2200); }
+
+// ================= CANVAS + CAMERA VIEW =================
+const cv=$('c'); let cx=cv.getContext('2d'), W=0,H=0,DPR=1;
+function resize(){ if(cx.canvas!==cv) return; DPR=Math.min(2,window.devicePixelRatio||1); W=window.innerWidth; H=window.innerHeight; cv.width=W*DPR; cv.height=H*DPR; cv.style.width=W+'px'; cv.style.height=H+'px'; }
+window.addEventListener('resize',resize); resize();
+const clean=()=>document.body.classList.contains('clean');
+function viewArea(){ const r=clean()?0:340, b=clean()?0:80, t=clean()?0:140;
+  const l=(!clean()&&HAND.on&&!document.body.classList.contains('camMin'))?Math.min(340,W*0.3+20):0;   // keep the scene clear of the camera panel
+  return {x0:l,x1:W-r,y0:t,y1:H-b}; }
+function updateCam(dt){
+  const hc=[S.tr.x,S.tr.y];
+  const pts=hookOn()?[[hc[0]-1.7,hc[1]-1.5],[hc[0]+1.7,hc[1]+1.3]]:[...truckPoly(),...trailerBox()]; let a=1e9,b=-1e9,c=1e9,d=-1e9;
+  for(const p of pts){ a=Math.min(a,p[0]); b=Math.max(b,p[0]); c=Math.min(c,p[1]); d=Math.max(d,p[1]); }
+  const m=hookOn()?0.2:1.8; a-=m; b+=m; c-=m; d+=m; const v=viewArea();
+  const s=Math.min((v.x1-v.x0)/(b-a),(v.y1-v.y0)/(d-c)), tx=(a+b)/2, ty=(c+d)/2;
+  const k=S.cam.init?1-Math.exp(-dt*2.5):1; S.cam.init=true;
+  S.cam.s=lerp(S.cam.s,s,k); S.cam.cx=lerp(S.cam.cx,tx,k); S.cam.cy=lerp(S.cam.cy,ty,k);
+  S.cam.ox=(v.x0+v.x1)/2-S.cam.cx*S.cam.s; S.cam.oy=(v.y0+v.y1)/2-S.cam.cy*S.cam.s;
+}
+const SX=x=>S.cam.ox+x*S.cam.s, SY=y=>S.cam.oy+y*S.cam.s;
+function worldT(){ cx.setTransform(DPR*S.cam.s,0,0,DPR*S.cam.s,DPR*S.cam.ox,DPR*S.cam.oy); }
+function screenT(){ cx.setTransform(DPR,0,0,DPR,0,0); }
+// ================= VOXEL MODELS =================
+// Every vehicle and prop is a list of boxes in its own frame, in metres:
+// +x forward, +y to the right (passenger side), +z up. {x:[x0,x1], y:[y0,y1], z:[z0,z1], c:colour}
+// Optional: r (yaw about the box centre), steer (yaw = wheel angle about pv), tag (lights), a (opacity).
+// The 2D view draws them in an oblique top-down projection; the 3D view (view3d) draws the same lists in WebGL.
+const OBL = 0.8;  const OBX = 0.3;   // camera looks from the south-east: tops shift up and left, so south and east faces show
+const HZ = 0.55;                  // hitch height used for the ball/socket markers and the ball path
+const SUN = [0.30, 0.20];         // shadow offset per metre of height (sun from the north-west)
+const LIGHT = [-0.5, 0.86];       // horizontal light direction for side-face shading
+const B=(x0,x1,y0,y1,z0,z1,c,o={})=>({x:[x0,x1],y:[y0,y1],z:[z0,z1],c,...o});
+const M=(x0,x1,ya,yb,z0,z1,c,o={})=>[B(x0,x1,ya,yb,z0,z1,c,o),B(x0,x1,-yb,-ya,z0,z1,c,{...o,pv:o.pv?[o.pv[0],-o.pv[1]]:undefined})];
+const COL={ red:'#d8452f', redD:'#b9392a', dark:'#2b2e33', tire:'#24262a', hub:'#b3bac2', chrome:'#d3d9df', glass:'#8fd3f4',
+  liner:'#3c4046', steel:'#5a6673', steelD:'#3d4651', deckA:'#bf8a52', deckB:'#ad7a45', yellow:'#f0b632', amber:'#ffb52e',
+  green:'#57a83c', greenD:'#3f8a2c', trunk:'#7d5532', rock:'#9aa1a8', cone:'#ff7a1a', white:'#f2f2ee', concrete:'#b9b6ad' };
+
+function truckModel(){
+  const W=[];
+  W.push(B(-1.25,4.5,-0.7,0.7,0.35,0.82,COL.dark));                                       // chassis
+  W.push(...M(-0.42,0.42,0.72,1.0,0,0.82,COL.tire), ...M(-0.17,0.17,1.0,1.03,0.24,0.58,COL.hub));  // rear wheels + hubs
+  W.push(...M(3.26,4.10,0.72,1.0,0,0.82,COL.tire,{steer:1,pv:[3.68,0.86]}), ...M(3.51,3.85,1.0,1.03,0.24,0.58,COL.hub,{steer:1,pv:[3.68,0.86]}));
+  W.push(B(-1.12,0.95,-0.86,0.86,0.82,0.98,COL.liner));                                   // bed floor
+  W.push(...M(-1.25,0.95,0.86,1.0,0.82,1.32,COL.red));                                   // bed sides
+  W.push(B(-1.25,-1.12,-0.86,0.86,0.82,1.28,COL.redD));                                  // tailgate
+  W.push(...M(-1.29,-1.25,0.86,1.0,1.02,1.28,'#a5261e',{tag:'brake'}));                  // tail lights
+  W.push(...M(-1.29,-1.25,0.86,1.0,0.88,1.02,'#d9d9d4',{tag:'rev'}));                    // reverse lights
+  W.push(B(-1.33,-1.25,-1.0,1.0,0.55,0.82,COL.chrome));                                  // rear bumper
+  W.push(B(-1.55,-1.33,-0.05,0.05,0.42,0.52,COL.dark));                                  // receiver
+  W.push(B(-1.535,-1.465,-0.035,0.035,0.52,0.59,'#eef1f4',{tag:'ball'}));                // hitch ball (x = -1.50)
+  W.push(B(0.95,3.3,-1.0,1.0,0.82,1.32,COL.red));                                        // cab lower
+  W.push(B(1.15,3.05,-0.93,0.93,1.32,1.82,COL.glass,{tag:'glass'}));                     // cab glass
+  W.push(...M(2.0,2.12,0.93,0.95,1.32,1.82,COL.red));                                    // B-pillars
+  W.push(B(1.12,2.92,-0.96,0.96,1.82,1.96,COL.red));                                     // roof
+  W.push(B(2.3,2.62,-0.5,0.5,1.96,2.06,COL.amber,{tag:'beacon'}));                       // amber light bar
+  W.push(B(3.3,4.55,-0.98,0.98,0.82,1.22,COL.red));                                      // hood
+  W.push(B(3.5,4.4,-0.3,0.3,1.22,1.25,COL.redD));                                        // hood stripe
+  W.push(B(4.55,4.6,-0.62,0.62,0.9,1.18,COL.dark));                                      // grille
+  W.push(...M(4.55,4.61,0.66,0.94,0.98,1.16,'#fff2b8'));                                 // headlights
+  W.push(B(4.55,4.68,-1.0,1.0,0.55,0.9,COL.chrome));                                     // front bumper
+  W.push(...M(2.95,3.12,1.0,1.24,1.36,1.56,COL.dark));                                   // mirrors
+  return W;
+}
+function trailerModel(){
+  const W=[];
+  W.push(...M(-4.11,-3.39,1.02,1.24,0,0.66,COL.tire,{fixed:1}), ...M(-3.9,-3.6,1.24,1.27,0.18,0.48,COL.hub,{fixed:1}));
+  W.push(...M(-4.3,-3.2,1.0,1.28,0.66,0.76,'#8a96a3',{fixed:1}));                                  // fenders
+  W.push(B(-5.4,-1.4,-0.8,0.8,0.3,0.5,COL.steelD));                                      // frame
+  for(let i=0;i<8;i++) W.push(B(-5.5,-1.3,-1+i*0.25,-0.75+i*0.25,0.5,0.6,i%2?COL.deckB:COL.deckA));   // deck planks
+  W.push(...M(-5.5,-1.38,0.92,1.0,0.6,0.84,COL.steel));                                  // side rails
+  W.push(B(-1.38,-1.3,-1.0,1.0,0.6,1.0,COL.steel));                                      // front rail
+  W.push(B(-2.0,-1.42,-0.8,0.8,0.6,1.0,'#46525f'));                                      // toolbox
+  W.push(B(-5.62,-5.5,-1.0,1.0,0.6,1.35,'#7f8b97'));                                     // ramp gate
+  W.push(...M(-5.66,-5.62,0.72,0.95,0.62,0.72,'#a5261e',{tag:'tail'}));                  // tail lights
+  const ang=Math.atan2(0.9,1.1), len=Math.hypot(1.1,0.9);                                 // A-frame beams
+  W.push(B(-0.75-len/2,-0.75+len/2,0.45-0.05,0.45+0.05,0.4,0.52,COL.steelD,{r:-ang}));
+  W.push(B(-0.75-len/2,-0.75+len/2,-0.45-0.05,-0.45+0.05,0.4,0.52,COL.steelD,{r:ang}));
+  W.push(B(-0.34,-0.18,-0.07,0.07,0.42,0.62,COL.steelD));                                // coupler base
+  W.push(B(-0.24,0.06,-0.075,0.075,0.62,0.76,'#3a4048',{a:0.72,tag:'coupler'}));         // coupler (raised on the jack)
+  // latch, pin, jack, chains and cord are added by trailerNow() (Phase 4 hookup state)
+  // field ATV strapped on the deck
+  const z=0.6;
+  W.push(...M(-4.75,-4.3,0.42,0.62,z,z+0.45,COL.tire), ...M(-3.3,-2.85,0.42,0.62,z,z+0.45,COL.tire));
+  W.push(B(-4.6,-3.0,-0.42,0.42,z+0.2,z+0.55,COL.green));
+  W.push(B(-4.2,-3.5,-0.25,0.25,z+0.55,z+0.67,COL.dark));
+  W.push(B(-3.25,-2.9,-0.5,0.5,z+0.55,z+0.6,COL.dark), B(-4.7,-4.3,-0.5,0.5,z+0.55,z+0.6,COL.dark));
+  W.push(B(-3.4,-3.3,-0.05,0.05,z+0.55,z+0.7,COL.dark), B(-3.4,-3.3,-0.42,0.42,z+0.7,z+0.76,COL.dark));
+  W.push(...M(-3.0,-2.96,0.15,0.3,z+0.38,z+0.48,'#fff2b8'));
+  return W;
+}
+function treeModel(s=1){ return [B(-0.15,0.15,-0.15,0.15,0,0.7*s,COL.trunk), B(-0.5*s,0.5*s,-0.5*s,0.5*s,0.7*s,1.7*s,COL.greenD), B(-0.35*s,0.35*s,-0.35*s,0.35*s,1.7*s,2.2*s,COL.green)]; }
+function rockModel(){ return [B(-0.35,0.35,-0.3,0.3,0,0.3,COL.rock), B(-0.2,0.15,-0.15,0.2,0.3,0.45,'#b0b6bc')]; }
+function coneModel(){ return [B(-0.2,0.2,-0.2,0.2,0,0.08,COL.cone), B(-0.12,0.12,-0.12,0.12,0.08,0.35,COL.cone), B(-0.1,0.1,-0.1,0.1,0.35,0.45,COL.white), B(-0.06,0.06,-0.06,0.06,0.45,0.6,COL.cone)]; }
+function curbModel(){ const W=[]; for(let i=0;i<16;i++) W.push(B(-12+i*1.5,-10.5+i*1.5,7.6,7.95,0,0.16,i%2?COL.concrete:'#aeaba2')); return W; }
+const MOD={ truck:truckModel(), trailerBase:trailerModel() };
+const PROPS=[
+  {m:treeModel(1.1),p:{x:-10.5,y:-6,th:0}}, {m:treeModel(0.9),p:{x:-11.5,y:2.5,th:0}}, {m:treeModel(1.2),p:{x:10.5,y:-2,th:0}},
+  {m:treeModel(1),p:{x:9.8,y:5.5,th:0}}, {m:treeModel(0.85),p:{x:-9.6,y:8.5,th:0}}, {m:treeModel(1),p:{x:11,y:-10,th:0}},
+  {m:rockModel(),p:{x:-8.6,y:-1,th:0.4}}, {m:rockModel(),p:{x:8.7,y:1.5,th:-0.3}},
+  {m:coneModel(),p:{x:-3.6,y:6.9,th:0}}, {m:coneModel(),p:{x:3.6,y:6.9,th:0}},
+  {m:curbModel(),p:{x:0,y:0,th:0}}
+];
+
+// ---- colour helpers ----
+const _shc={};
+function shade(hex,f){ const k=hex+f.toFixed(2); if(_shc[k]) return _shc[k];
+  const n=parseInt(hex.slice(1),16), r=Math.min(255,((n>>16)&255)*f)|0, g=Math.min(255,((n>>8)&255)*f)|0, b=Math.min(255,(n&255)*f)|0;
+  return _shc[k]=`rgb(${r},${g},${b})`; }
+
+// ---- geometry: box corners in world, with yaw about the box centre or a pivot ----
+function boxLocal(b,dyn){
+  let r=b.r||0, px, py;
+  if(b.steer){ r=dyn.steer||0; [px,py]=b.pv; } else { px=(b.x[0]+b.x[1])/2; py=(b.y[0]+b.y[1])/2; }
+  const c=Math.cos(r), s=Math.sin(r);
+  return [[b.x[0],b.y[0]],[b.x[1],b.y[0]],[b.x[1],b.y[1]],[b.x[0],b.y[1]]].map(([x,y])=>{ const dx=x-px, dy=y-py; return [px+dx*c-dy*s, py+dx*s+dy*c]; });
+}
+function toW(p,pose){ const c=Math.cos(pose.th), s=Math.sin(pose.th); return [pose.x+p[0]*c-p[1]*s, pose.y+p[0]*s+p[1]*c]; }
+
+// ---- painter's order: box A is drawn before B when A is behind B along an axis that separates them ----
+function orderBoxes(list,pose,dyn){
+  const key=pose.th.toFixed(3)+'|'+(dyn.steer||0).toFixed(2); list._oc=list._oc||{}; if(list._oc.k===key) return list._oc.v;
+  const res=orderBoxesRaw(list,pose,dyn); list._oc={k:key,v:res}; return res; }
+function orderBoxesRaw(list,pose,dyn){
+  const c0=Math.cos(pose.th), s0=Math.sin(pose.th), vx=OBX*c0+OBL*s0, vy=-OBX*s0+OBL*c0, V=[vx,vy,1], n=list.length, eps=1e-4;
+  const bb=list.map(b=>{ const L=boxLocal(b,dyn); const xs=L.map(q=>q[0]), ys=L.map(q=>q[1]);
+    return {mn:[Math.min(...xs),Math.min(...ys),b.z[0]], mx:[Math.max(...xs),Math.max(...ys),b.z[1]]}; });
+  const adj=Array.from({length:n},()=>[]), indeg=new Array(n).fill(0);
+  for(let i=0;i<n;i++) for(let j=i+1;j<n;j++){ const A=bb[i], Bx=bb[j]; let rel=0;
+    for(const k of [2,0,1]){ if(Math.abs(V[k])<1e-6) continue;
+      if(A.mx[k]<=Bx.mn[k]+eps){ rel=V[k]>0?1:-1; break; }      // A on the low side of B
+      if(A.mn[k]>=Bx.mx[k]-eps){ rel=V[k]>0?-1:1; break; } }
+    if(rel===1){ adj[i].push(j); indeg[j]++; } else if(rel===-1){ adj[j].push(i); indeg[i]++; } }
+  const depth=bb.map(q=>((q.mn[0]+q.mx[0])*V[0]+(q.mn[1]+q.mx[1])*V[1]+(q.mn[2]+q.mx[2])*V[2])/2);
+  const done=new Array(n).fill(false), out=[];
+  for(let c=0;c<n;c++){ let pick=-1;
+    for(let i=0;i<n;i++) if(!done[i]&&indeg[i]===0&&(pick<0||depth[i]<depth[pick])) pick=i;
+    if(pick<0) for(let i=0;i<n;i++) if(!done[i]&&(pick<0||depth[i]<depth[pick])) pick=i;   // cycle fallback
+    done[pick]=true; out.push(pick); for(const j of adj[pick]) indeg[j]--; }
+  return out;
+}
+const scr=(p,z)=>[p[0]-OBX*z,p[1]-OBL*z];
+function poly(pts){ cx.beginPath(); cx.moveTo(pts[0][0],pts[0][1]); for(let i=1;i<pts.length;i++) cx.lineTo(pts[i][0],pts[i][1]); cx.closePath(); }
+function boxColour(b,dyn){
+  switch(b.tag){
+    case 'brake': { const l=lampOn(b,dyn); return (l??dyn.brake)?'#ff3b30':'#a5261e'; }
+    case 'tail':  { const l=S.hook.cord?lampOn(b,dyn):null; return l?'#ff3b30':'#a5261e'; }
+    case 'rev':   return dyn.rev?'#ffffff':'#d9d9d4';
+    case 'beacon':return dyn.beacon?'#ffd36b':'#c98a1a';
+    default: return b.c;
+  }
+}
+function drawModel(list,pose,dyn={}){
+  worldT(); const lw=0.9/S.cam.s;
+  for(const i of orderBoxes(list,pose,dyn)){
+    const b=list[i], L=boxLocal(b,dyn).map(p=>toW(p,pose)), col=boxColour(b,dyn), [z0,z1]=b.z;
+    cx.globalAlpha=b.a??1; cx.lineWidth=lw; cx.lineJoin='round';
+    const cxm=(L[0][0]+L[2][0])/2, cym=(L[0][1]+L[2][1])/2;
+    for(let k=0;k<4;k++){ const p=L[k], q=L[(k+1)%4]; let nx=(p[0]+q[0])/2-cxm, ny=(p[1]+q[1])/2-cym; const nl=Math.hypot(nx,ny)||1; nx/=nl; ny/=nl;
+      if(nx*OBX+ny*OBL<=0.02) continue;                           // only faces turned toward the viewer show
+      const f=clamp(0.6+0.25*(nx*LIGHT[0]+ny*LIGHT[1]),0.45,0.9);
+      poly([scr(p,z0),scr(q,z0),scr(q,z1),scr(p,z1)]); cx.fillStyle=shade(col,f); cx.fill(); cx.strokeStyle=shade(col,f*0.62); cx.stroke(); }
+    poly(L.map(p=>scr(p,z1))); cx.fillStyle=col; cx.fill(); cx.strokeStyle=shade(col,0.66); cx.stroke();
+  }
+  cx.globalAlpha=1;
+}
+// soft drop shadows: union of each box's footprint swept along the sun direction
+function hull(P){ P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lo=[],up=[]; for(const p of P){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); }
+  for(let i=P.length-1;i>=0;i--){ const p=P[i]; while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0) up.pop(); up.push(p); }
+  up.pop(); lo.pop(); return lo.concat(up); }
+function shadowPath(list,pose,dyn){
+  for(const b of list){ if(b.z[1]<0.12||(b.a??1)<1&&b.tag!=='coupler') continue;
+    const L=boxLocal(b,dyn).map(p=>toW(p,pose)), P=[];
+    for(const z of [b.z[0],b.z[1]]) for(const p of L) P.push([p[0]+SUN[0]*z,p[1]+SUN[1]*z]);
+    const H=hull(P); cx.moveTo(H[0][0],H[0][1]); for(let i=1;i<H.length;i++) cx.lineTo(H[i][0],H[i][1]); cx.closePath(); }
+}
+// blocky ground: one pixel = one 0.5 m tile
+function tileTex(base,vary,seed0,extra){ const t=document.createElement('canvas'); t.width=t.height=128; const g=t.getContext('2d'); let s=seed0;
+  const r=()=>{s=(s*16807)%2147483647;return s/2147483647;}; const n=parseInt(base.slice(1),16);
+  for(let y=0;y<128;y++) for(let x=0;x<128;x++){ const f=1+(r()-.5)*vary+(extra&&r()<extra.p?extra.d:0);
+    g.fillStyle=`rgb(${Math.min(255,((n>>16)&255)*f)|0},${Math.min(255,((n>>8)&255)*f)|0},${Math.min(255,(n&255)*f)|0})`; g.fillRect(x,y,1,1); }
+  return t; }
+const TEX={grass:tileTex('#6aaa48',0.06,11,{p:0.04,d:0.1}), gravel:tileTex('#a8a090',0.05,5,{p:0.04,d:-0.08})};
+let PAT=null;
+function drawGround(){
+  screenT(); cx.fillStyle='#0b0f14'; cx.fillRect(0,0,W,H);
+  worldT(); cx.imageSmoothingEnabled=false;
+  if(!PAT){ PAT={}; for(const k in TEX){ PAT[k]=cx.createPattern(TEX[k],'repeat'); PAT[k]?.setTransform?.(new DOMMatrix().scale(0.5)); } }
+  cx.fillStyle=PAT.grass||'#6aaa48'; cx.fillRect(-60,-60,120,120);
+  cx.fillStyle='rgba(0,0,0,.12)'; cx.fillRect(-7.5,-15.5,15,25.5);                       // pad edge
+  cx.fillStyle=PAT.gravel||'#a39b8b'; cx.fillRect(-7.25,-15.25,14.5,25);
+  cx.imageSmoothingEnabled=true;
+  cx.fillStyle='rgba(245,214,92,.85)'; for(const x of [-4.2,4.2]) cx.fillRect(x-0.06,-1,0.12,8.4);   // stall lines
+}
+function vehicleDyn(){
+  const tk=S.tk, rev=tk.v<-.01||((S.cmd.back||S.cmd.slow)&&S.state==='run'), brake=!!S.cmd.stop||(Math.abs(tk.v)<.01&&S.state!=='parked');
+  return {steer:tk.d, rev, brake, beacon:Math.abs(tk.v)>.01&&(performance.now()%700)<350};
+}
+const STATIC={ppm:40, x0:-24, y0:-22, w:48, h:38, cv:null};
+function bakeStatic(){
+  const C=document.createElement('canvas'); C.width=STATIC.w*STATIC.ppm; C.height=STATIC.h*STATIC.ppm; const g=C.getContext('2d');
+  const keep={cx, W, H, cam:{...S.cam}};
+  cx=g; W=C.width; H=C.height; DPR=1; S.cam.s=STATIC.ppm; S.cam.ox=-STATIC.x0*STATIC.ppm; S.cam.oy=-STATIC.y0*STATIC.ppm; PAT=null;
+  drawGround(); worldT(); g.beginPath(); for(const q of PROPS) shadowPath(q.m,q.p,{}); g.fillStyle='rgba(20,30,20,.26)'; g.fill('nonzero');
+  for(const q of [...PROPS].sort((a,b)=>a.p.y-b.p.y)) drawModel(q.m,q.p,{});
+  cx=keep.cx; W=keep.W; H=keep.H; Object.assign(S.cam,keep.cam); PAT=null; resize(); STATIC.cv=C;
+}
+function drawScene(){
+  if(!STATIC.cv) bakeStatic();
+  screenT(); cx.fillStyle='#5f9c40'; cx.fillRect(0,0,W,H);
+  worldT(); cx.imageSmoothingEnabled=S.cam.s<80; cx.drawImage(STATIC.cv,STATIC.x0,STATIC.y0,STATIC.w,STATIC.h); cx.imageSmoothingEnabled=true;
+  const dyn=vehicleDyn(), tp={x:S.tk.x,y:S.tk.y,th:S.tk.th}, rp={x:S.tr.x,y:S.tr.y,th:S.tr.ph};
+  const sp=spotterPose();
+  const items=[{m:MOD.truck,p:tp,d:dyn,y:toWorld([tp.x,tp.y],tp.th,1.7,0)[1]}, {m:trailerNow(),p:rp,d:{tr:1},y:toWorld([rp.x,rp.y],rp.th,-3.4,0)[1]}, {m:CHAR.spotter2d,p:sp,d:{},y:sp.y}];
+  worldT(); cx.beginPath(); for(const it of items) shadowPath(it.m,it.p,it.d); cx.fillStyle='rgba(20,30,20,.26)'; cx.fill('nonzero');
+  if(dyn.rev){ const r=toWorld([tp.x,tp.y],tp.th,-1.4,0), g=cx.createRadialGradient(r[0],r[1],.1,r[0],r[1],2.4);
+    g.addColorStop(0,'rgba(255,255,230,.22)'); g.addColorStop(1,'rgba(255,255,230,0)'); cx.fillStyle=g; cx.beginPath(); cx.arc(r[0],r[1],2.4,0,7); cx.fill(); }
+  items.sort((a,b)=>a.y-b.y);                       // farther (up-screen) models first
+  for(const it of items) drawModel(it.m,it.p,it.d);
+}
+function drawGuide(){
+  if(!S.guide||S.state!=='run') return;
+  const tk={...S.tk}; const pts=[ballPos(tk)]; const step=.1;
+  for(let i=0;i<30;i++){ const u=hd(tk.th); tk.x-=u[0]*step; tk.y-=u[1]*step; tk.th-=step*Math.tan(tk.d)/TK.L; pts.push(ballPos(tk)); }
+  worldT(); cx.save(); cx.setLineDash([.12,.1]); cx.strokeStyle='rgba(94,240,230,.85)'; cx.lineWidth=.045;
+  cx.beginPath(); pts.forEach((p,i)=>i?cx.lineTo(p[0]-OBX*HZ,p[1]-OBL*HZ):cx.moveTo(p[0]-OBX*HZ,p[1]-OBL*HZ)); cx.stroke(); cx.restore();
+}
+function drawMarkers(){
+  const o=offset(); if(o.d>2.5||S.state==='crash'||hookOn()) return;
+  worldT(); const b=ballPos(), lw=1.6/S.cam.s;
+  cx.strokeStyle='rgba(94,240,230,.95)'; cx.lineWidth=lw; cx.beginPath(); cx.arc(S.tr.x-OBX*HZ,S.tr.y-OBL*HZ,0.06,0,7); cx.stroke();          // coupler socket
+  cx.fillStyle='#ffffff'; cx.strokeStyle='#2b2e33'; cx.beginPath(); cx.arc(b[0]-OBX*HZ,b[1]-OBL*HZ,0.032,0,7); cx.fill(); cx.stroke();      // hitch ball
+}
+function drawLabels(){
+  screenT(); cx.font='600 12px system-ui'; cx.textAlign='center';
+  const o=offset(), b=ballPos();
+  if(o.d>.6){ cx.fillStyle='rgba(255,255,255,.92)'; cx.strokeStyle='rgba(0,0,0,.45)'; cx.lineWidth=3; const t=`${o.d.toFixed(1)} m`, x=SX(b[0]-OBX*HZ), y=SY(b[1]-OBL*HZ)+22; cx.strokeText(t,x,y); cx.fillText(t,x,y); }
+}
+function prep(c){ const r=c.getBoundingClientRect(), d=Math.min(2,window.devicePixelRatio||1); if(!r.width) return null;
+  if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){ c.width=Math.round(r.width*d); c.height=Math.round(r.height*d); }
+  const g=c.getContext('2d'); g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,r.width,r.height); return {g,w:r.width,h:r.height}; }
+function drawHitch(){
+  const k0=prep($('hitch')); if(!k0) return; const {g,w,h}=k0, mx=w/2, my=h/2;
+  const o=offset(); const k=Math.min(w,h)/(o.d>.25?Math.min(2.2,o.d*2.3):.5);
+  const step=k>600?.05:k>150?.1:.5; g.strokeStyle='rgba(255,255,255,.06)'; g.lineWidth=1;
+  for(let v=-10;v<=10;v+=step){ const p=v*k; if(Math.abs(p)>w) continue; g.beginPath(); g.moveTo(mx+p,0); g.lineTo(mx+p,h); g.moveTo(0,my+p); g.lineTo(w,my+p); g.stroke(); }
+  g.strokeStyle='#2d333a'; g.lineWidth=Math.max(3,.1*k); g.lineCap='round'; g.beginPath(); g.moveTo(mx-.9*k,my+1.3*k); g.lineTo(mx,my+.15*k); g.lineTo(mx+.9*k,my+1.3*k); g.stroke();
+  g.setLineDash([5,4]); g.strokeStyle='rgba(70,211,154,.7)'; g.lineWidth=1.5; g.beginPath(); g.arc(mx,my,Math.max(4,PASS*k),0,7); g.stroke(); g.setLineDash([]);
+  const bx=mx+o.lat*k, by=my-o.lon*k, al=S.tk.th-S.tr.ph;
+  if(Math.abs(bx-mx)<w/2-8&&Math.abs(by-my)<h/2-8){
+    g.strokeStyle='#22262b'; g.lineWidth=Math.max(3,.08*k); g.beginPath(); g.moveTo(bx,by); g.lineTo(bx+Math.sin(al)*.5*k, by-Math.cos(al)*.5*k); g.stroke();
+    g.fillStyle='#d8dde3'; g.beginPath(); g.arc(bx,by,Math.max(4,.029*k),0,7); g.fill(); g.strokeStyle='#8a939c'; g.lineWidth=1; g.stroke();
+  } else {
+    const a=Math.atan2(by-my,bx-mx), R=Math.min(w,h)/2-18, px=mx+Math.cos(a)*R, py=my+Math.sin(a)*R;
+    g.fillStyle='#d8dde3'; g.save(); g.translate(px,py); g.rotate(a); g.beginPath(); g.moveTo(10,0); g.lineTo(-6,-7); g.lineTo(-6,7); g.closePath(); g.fill(); g.restore();
+  }
+  g.globalAlpha=.55; g.fillStyle='#39414a'; g.beginPath(); g.roundRect?g.roundRect(mx-.065*k,my-.07*k,.13*k,.29*k,.05*k):g.rect(mx-.065*k,my-.07*k,.13*k,.29*k); g.fill(); g.globalAlpha=1;
+  g.strokeStyle='#5ef0e6'; g.lineWidth=2; g.beginPath(); g.arc(mx,my,Math.max(5,.03*k),0,7); g.stroke();
+  g.beginPath(); g.moveTo(mx-10,my); g.lineTo(mx+10,my); g.moveTo(mx,my-10); g.lineTo(mx,my+10); g.stroke();
+  g.font='600 11px system-ui'; g.fillStyle='rgba(255,255,255,.55)'; g.textAlign='left'; g.fillText('toward truck ↑',8,16);
+  g.textAlign='right'; g.fillText(step>=.5?'grid 50 cm':step>=.1?'grid 10 cm':'grid 5 cm',w-8,h-8);
+}
+
+// ================= HUD =================
+function hud(){
+  const o=offset(), tk=S.tk, c=S.cmd;
+  let msg, sub;
+  if(S.state==='crash'){ msg='Stop! Contact with the trailer.'; sub='Restart or try a new setup.'; }
+  else if(S.state==='parked'){ msg=S.result?.ok?'Truck in park. Ball lined up.':'Truck in park. Not lined up.'; sub=S.result?.ok?'Press Enter to start the hookup.':'Signal again to reposition.'; }
+  else if(keyboardLesson&&guideEnabled&&S.state==='run'&&o.d<=PASS){ msg='Ball lined up'; sub='Hold Space until the truck shifts into Park, then press Enter.'; }
+  else if(o.d>2.5&&S.easy){ msg='Bring the truck straight back.'; sub=HAND.on?'Easy mode: the truck is lined up. Beckon to bring it back. No keyboard needed.':'Easy mode: the truck is lined up. Hold Come back (↓).'; }
+  else if(o.d>2.5){ msg='Bring the truck back.'; sub=HAND.on?'Beckon to bring the truck back. Steer with ← → early, while there is room.':'Hold Come back. Steer the ball toward the coupler early, while there is room.'; }
+  else if(o.d>.6){ msg='Slow it down and line up.'; sub=HAND.on?'Switch to SLOW: arm out, palm facing the ground.'+(S.easy?'':' Small steering corrections with ← →.'):'Hold Shift for Slow in the last metre. Small steering corrections.'; }
+  else { msg='Almost there. Stop when the ball is under the socket.'; sub=HAND.on?'Signal STOP about 30 to 40 cm early (palm to the camera): the driver needs about a second. Hold it 1 s to park.':'Hold Stop for 1 s to have the driver park.'; }
+  $('stLab').textContent=(S.easy?'Easy · ':'')+'Back the truck to the trailer';
+  $('stMsg').textContent=msg; $('stSub').textContent=sub;
+  $('sTime').textContent=`${S.t.toFixed(1)} s`; $('sSpd').textContent=`${Math.abs(tk.v).toFixed(2)} m/s`; $('sStops').textContent=S.stops; $('sAtt').textContent=S.attempt;
+  let dt,ds,col;
+  if(S.state==='crash'){ dt='Stopped hard'; ds='Contact with the trailer'; col='var(--bad)'; }
+  else if(S.state==='parked'||hookOn()){ dt='In park'; ds=hookOn()?(S.hook.lightT>=0?'Light check in progress':'Engine running, waiting for you to hook up'):'Truck settled on the park pin'; col='var(--ok)'; }
+  else if(c.stop){ dt=Math.abs(tk.v)>.01?'Braking':'Stopped, foot on brake'; ds=S.stopHeld>0&&o.d<DRV.parkRange?'Shifting to park…':o.d>=DRV.parkRange?'Too far from the trailer to park':'Holding'; col='var(--bad)'; }
+  else if(tk.v<-.01){ dt=(c.slow?'Creeping back':'Reversing')+` ${Math.abs(tk.v).toFixed(2)} m/s`; ds=Math.abs(tk.d)>2*D2R?`Wheel turned ${tk.d>0?'for hitch right':'for hitch left'}`:'Wheel straight'; col='var(--acc)'; }
+  else if(tk.v>.01){ dt='Pulling ahead'; ds=''; col='var(--warn)'; }
+  else { dt='Stopped'; ds=SIGS.some(k=>S.sig[k])?'Reacting to your signal…':HAND.on&&!HAND.out?.anyHand?'Can\'t see the spotter. Waiting.':'No signal. Waiting for the spotter.'; col='var(--mute)'; }
+  $('drvTxt').textContent=dt; $('drvSub').textContent=ds; $('drvDot').style.background=col;
+  document.querySelectorAll('#sigs i').forEach(i=>i.classList.toggle('on',!!S.sig[i.dataset.s]));
+  document.querySelectorAll('button.sig').forEach(b=>b.classList.toggle('held',!!S.sig[b.dataset.sig]));
+  for(const k of ['back','slow','stop']) $(k+'Src').textContent=S.sig[k]&&S.src[k]?` · ${S.src[k]}`:'';
+  const lr = Math.abs(o.lat)<.005?'centred':`${cm(o.lat)} ${o.lat>0?'right':'left'}`;
+  $('rDist').textContent = o.d>=1?`${o.d.toFixed(2)} m`:cm(o.d);
+  $('rLat').textContent = lr; $('rLon').textContent = o.lon>=0?(o.lon>=1?`${o.lon.toFixed(2)} m`:cm(o.lon)):`${cm(o.lon)} past`;
+  $('rSteer').textContent = Math.abs(tk.d)<1*D2R?'straight':`${Math.round(Math.abs(tk.d)/D2R)}° ${tk.d>0?'→':'←'}`;
+  $('guideBtn').classList.toggle('on',S.guide);
+}
+
+// ================= HAND SIGNALS (camera) =================
+const HAND={on:false,loading:false,was:'none',lm:null,video:$('v'),lastT:-1,stream:null,E:BeckonEngine.newEngine(),out:null,armed:{},lost:{},t0:performance.now()/1000,fps:0,fpsN:0,fpsT:0,replay:null};
+async function loadTracker(st){
+  st('Loading hand tracker…');
+  const vision=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const files=await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const make=delegate=>vision.HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate},
+    runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.5});
+  try{ HAND.lm=await make('GPU'); }catch(e){ HAND.lm=await make('CPU'); }
+}
+const r4=v=>Math.round(v*1e4)/1e4, r5=v=>Math.round(v*1e5)/1e5;
+function toFrame(res,t){
+  const P=BeckonEngine.P, lms=res.landmarks||[], wls=res.worldLandmarks||[], hdn=res.handedness||res.handednesses||[];
+  let hs=lms.map((l,i)=>{ const lab=hdn[i]?.[0]?.categoryName||'Right'; let s=lab==='Right'?'R':'L'; if(P.flipLabel) s=s==='R'?'L':'R';
+    return {s,lm:l.flatMap(p=>[r4(p.x),r4(p.y),r4(p.z)]),wl:(wls[i]||l).flatMap(p=>[r5(p.x),r5(p.y),r5(p.z)])}; });
+  if(hs.length===2&&hs[0].s===hs[1].s){ hs.sort((a,b)=>a.lm[0]-b.lm[0]); hs[0].s=P.flipLabel?'L':'R'; hs[1].s=P.flipLabel?'R':'L'; }
+  return {t,h:hs};
+}
+function handFrame(fr){
+  const out=BeckonEngine.engineStep(HAND.E,fr); HAND.out=out;
+  if(out.signal!==HAND.was){ if(out.signal==='stop'){ blip(330,.1,.14,0,'square'); blip(330,.1,.1,.13,'square'); } else if(out.signal==='slow') blip(600,.12,.1,0,'triangle'); HAND.was=out.signal; }
+  for(const k of ['R','L']){ const d=HAND.E.dets[k], a=d.armT!=null;
+    if(a&&!HAND.armed[k]) blip(1320,.06,.08,0,'triangle');
+    if(!a&&HAND.armed[k]){ const w=d.disarms.at(-1); HAND.lost[k]={at:performance.now(),why:w?.why||'lost'}; blip(300,.12,.06,0,'triangle'); }
+    HAND.armed[k]=a; }
+}
+function trackHands(){
+  if(!HAND.on||!HAND.lm) return; const v=HAND.video; if(v.readyState<2||v.currentTime===HAND.lastT) return; HAND.lastT=v.currentTime;
+  const now=performance.now(); handFrame(toFrame(HAND.lm.detectForVideo(v,now),now/1000-HAND.t0));
+  HAND.fpsN++; if(now-HAND.fpsT>1000){ HAND.fps=HAND.fpsN*1000/(now-HAND.fpsT); HAND.fpsN=0; HAND.fpsT=now; }
+}
+async function startCamera(){
+  if(HAND.on||HAND.loading) return; HAND.loading=true; initAudio();
+  const st=m=>{ $('startStatus').textContent=m; $('camTxt').textContent=m; };
+  try{
+    st('Asking for the camera…');
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30},facingMode:'user'},audio:false});
+    HAND.stream=stream; HAND.video.srcObject=stream; await HAND.video.play();
+    BeckonEngine.setAR((HAND.video.videoWidth||16)/(HAND.video.videoHeight||9));
+    await loadTracker(st);
+    HAND.E=BeckonEngine.newEngine(); HAND.out=null; HAND.on=true; document.body.classList.add('camOn'); $('camBtn').classList.add('on'); $('camBtn').textContent='Camera on';
+    S.cam.init=false; return true;
+  }catch(err){
+    console.error(err); if(HAND.stream){ HAND.stream.getTracks().forEach(t=>t.stop()); HAND.stream=null; }
+    st(`Camera or hand tracker failed: ${err.message||err}. Check camera permission and internet. Keyboard still works.`);
+    toast('Camera unavailable. Using keyboard and buttons.',3200); return false;
+  }finally{ HAND.loading=false; }
+}
+function stopCamera(){
+  if(HAND.stream) HAND.stream.getTracks().forEach(t=>t.stop()); HAND.stream=null; HAND.on=false; HAND.out=null; HAND.E=BeckonEngine.newEngine(); HAND.armed={};
+  document.body.classList.remove('camOn'); $('camBtn').classList.remove('on'); $('camBtn').textContent='Camera'; S.cam.init=false;
+}
+const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const HCOL={beckon:'#5ef0e6',maybe:'#f3b23c',reject:'#ff8a7f',idle:'#46d39a',unarmed:'#c9d3dd',nohand:'#5d6874'}, SCOL={stop:'#ff5a4f',slow:'#f3b23c',back:'#5ef0e6'};
+function drawCamPanel(){
+  if(!HAND.on) return;
+  const o=HAND.out, sig=o?.signal||'none', any=!!o?.anyHand, armed=!!o?.armed;
+  const dot=$('camDot'); dot.className=sig==='stop'?'stop':sig==='slow'?'slow':sig==='back'?'go':armed?'ready':any?'hold':'';
+  $('camTxt').textContent=sig==='stop'?'STOP':sig==='slow'?(S.handSlowIgnored?'SLOW · truck not moving':'SLOW'):sig==='back'?'COME BACK':armed?'Ready':any?'Hold your hand still':'No hand · driver stops';
+  $('camSub').textContent=sig==='stop'?(S.state==='run'&&Math.abs(S.tk.v)<.01&&offset().d<DRV.parkRange?'Keep holding to park':'Driver brakes and holds'):sig==='slow'?(S.handSlowIgnored?'Slow only keeps a reverse going. Beckon first.':'Driver creeps back'):sig==='back'?'Keep beckoning to keep the truck moving'
+    :armed?'Beckon · palm down = slow · palm out = stop':any?'Palm toward you until the ring turns green':'Raise your hand into view';
+  if(document.body.classList.contains('camMin')) return;
+  const k=prep($('camView')); if(!k) return; const {g,w,h}=k, v=HAND.video;
+  if(v.readyState>=2){ g.save(); g.translate(w,0); g.scale(-1,1); g.drawImage(v,0,0,w,h); g.restore(); g.fillStyle='rgba(8,12,18,.35)'; g.fillRect(0,0,w,h); }
+  if(!o) return;
+  for(const side of ['R','L']){ const q=o.hands[side]; if(!q) continue; const col=q.stop?SCOL.stop:q.slow?SCOL.slow:HCOL[q.state]||'#c9d3dd';
+    const X=i=>(1-q.lm[i*3])*w, Y=i=>q.lm[i*3+1]*h;
+    g.strokeStyle=col; g.lineWidth=q.on?3:2; g.lineCap='round'; g.beginPath(); for(const [a,b] of BONES){ g.moveTo(X(a),Y(a)); g.lineTo(X(b),Y(b)); } g.stroke();
+    const x0=(X(0)+X(9))/2, y0=(Y(0)+Y(9))/2, r=clamp(1.1*Math.hypot(X(9)-X(0),Y(9)-Y(0)),12,40);
+    g.lineWidth=4; g.strokeStyle='rgba(255,255,255,.15)'; g.beginPath(); g.arc(x0,y0,r,0,7); g.stroke();
+    const [rc,rp]=q.stop||q.stopP>0?[SCOL.stop,q.stop?1:q.stopP]:q.slow||q.slowP>0?[SCOL.slow,q.slow?1:q.slowP]:[q.armed?'#46d39a':'#f3b23c',q.armed?1:q.readyP];
+    g.strokeStyle=rc; g.beginPath(); g.arc(x0,y0,r,-Math.PI/2,-Math.PI/2+2*Math.PI*rp); g.stroke();
+    if(q.stop||q.slow){ g.fillStyle=rc; g.font='800 12px system-ui'; g.textAlign='center'; g.fillText(q.stop?'STOP':'SLOW',x0,Math.max(12,y0-r-6)); }
+    const lost=HAND.lost[side]; if(lost&&performance.now()-lost.at<1400){ g.fillStyle='rgba(255,90,79,.95)'; g.font='700 11px system-ui'; g.textAlign='center'; g.fillText(lost.why==='drop'?'ready lost':'hand lost',x0,Math.min(h-6,y0+r+14)); }
+  }
+}
+function stepReplay(){
+  const R=HAND.replay; if(!R) return; const el=performance.now()/1000-R.w0;
+  while(R.i<R.rec.frames.length&&R.rec.frames[R.i].t<=el){ handFrame(R.rec.frames[R.i]); R.i++; }
+  if(R.i>=R.rec.frames.length) HAND.replay=null;
+}
+
+// ================= INPUT =================
+// Every input source writes into S.sig. The driver only reads S.cmd (S.sig delayed by DRV.delay).
+const keySig={}, btnSig={};
+// Hand signals: only one at a time (stop > slow > come back). Hand SLOW keeps an ongoing reverse going slowly;
+// it never starts the truck from a standstill, so a stray palm-down can't move a parked truck.
+function syncSignals(){
+  const use=(HAND.on||HAND.replay||window.__handOverride)&&HAND.out, sig=use?HAND.out.signal:'none';
+  const moving=S.tk.v<-0.02||S.t-(S.lastBackT??-99)<1.5;
+  const hand={back:sig==='back', stop:sig==='stop', slow:sig==='slow'&&moving};
+  S.handSlowIgnored=sig==='slow'&&!moving;
+  for(const k of SIGS){ const kb=!!(keySig[k]||btnSig[k]||(window.__extSig&&window.__extSig[k])), hd=!!hand[k];
+    S.sig[k]=kb||hd; S.src[k]=hd&&!kb?'hand':kb?'key':''; }
+  if(S.sig.back) S.lastBackT=S.t;
+}
+const KEYMAP={arrowdown:'back',s:'back',shift:'slow',arrowleft:'left',a:'left',arrowright:'right',d:'right',arrowup:'fwd',w:'fwd',' ':'stop'};
+window.addEventListener('keydown',e=>{ if((hookOn()&&e.target.closest('#hookMenu,#viewDrawer'))||(driveActive()&&e.target.closest('#driveBar')&&[' ','Enter'].includes(e.key))) return; const k=e.key.toLowerCase();
+  if(KEYMAP[k]){ e.preventDefault(); initAudio(); keySig[KEYMAP[k]]=true; return; }
+  if(e.repeat) return;
+  if(k==='e') setEasy(!S.easy); else if(k==='g') S.guide=!S.guide; else if(k==='r') restart(); else if(k==='n') newSetup(); else if(k==='h') $('cleanBtn').click();
+  else if(k==='f') document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+  else if(k==='enter' && S.state==='parked' && !S.result?.ok) unpark();
+  else if(k==='enter' && S.state==='parked' && S.result?.ok) startHookup();
+  else if(k==='escape') document.querySelectorAll('.modal.open').forEach(m=>m.classList.remove('open')); });
+window.addEventListener('keyup',e=>{ const k=e.key.toLowerCase(); if(KEYMAP[k]) keySig[KEYMAP[k]]=false; });
+window.addEventListener('blur',()=>{ for(const k in keySig) keySig[k]=false; for(const k in btnSig) btnSig[k]=false; });
+document.querySelectorAll('button.sig').forEach(b=>{ const s=b.dataset.sig;
+  b.addEventListener('pointerdown',e=>{ initAudio(); btnSig[s]=true; b.setPointerCapture?.(e.pointerId); });
+  const up=()=>{ btnSig[s]=false; }; b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('lostpointercapture',up);
+  b.addEventListener('contextmenu',e=>e.preventDefault()); });
+function setEasy(v,quiet){ S.easy=!!v; try{ localStorage.setItem('hitchEasy',S.easy?'1':'0'); }catch(e){}
+  $('easyBtn').classList.toggle('on',S.easy); $('easyBtn').textContent=S.easy?'Easy ✓':'Easy';
+  document.querySelectorAll('#start input[name=mode]').forEach(r=>r.checked=(r.value==='easy')===S.easy);
+  newSetup(); if(!quiet) toast(S.easy?'<b>Easy mode</b>: truck starts lined up straight. Just bring it back and stop.':'<b>Normal mode</b>: random offset and angle. Steer with ← →.',2600); }
+function unpark(){ if(S.state!=='parked') return; S.state='run'; S.result=null; S.stopHeld=0; $('result').style.display='none'; S.attempt++; }
+
+$('guideBtn').addEventListener('click',()=>S.guide=!S.guide);
+$('easyBtn').addEventListener('click',()=>setEasy(!S.easy));
+document.querySelectorAll('#start input[name=mode]').forEach(r=>r.addEventListener('change',()=>{ if(r.checked) setEasy(r.value==='easy',true); }));
+$('sameBtn').addEventListener('click',restart); $('newBtn').addEventListener('click',newSetup);
+$('resCont').addEventListener('click',unpark); $('resSame').addEventListener('click',restart); $('resNew').addEventListener('click',newSetup);
+$('cleanBtn').addEventListener('click',()=>{ document.body.classList.toggle('clean'); S.cam.init=false; if(clean()) toast('Press H to show controls'); });
+$('helpBtn').addEventListener('click',()=>$('helpModal').classList.add('open'));
+$('camBtn').addEventListener('click',()=>{ if(HAND.on) stopCamera(); else startCamera().then(ok=>{ if(ok) toast('Hand up, palm toward you, hold still until the ring is green. Then beckon. Palm down = slow, palm out = stop.',3800); }); });
+$('camMinBtn').addEventListener('click',()=>{ const m=document.body.classList.toggle('camMin'); $('camMinBtn').textContent=m?'Show':'Hide'; S.cam.init=false; });
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).classList.remove('open')));
+document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); }));
+let started=false, practiceOnly=false, driverMode=false, drivePerspective='dash', overshoot=0, driveReview='';
+const driveActive=()=>driverMode&&!hookOn();
+const backupActive=()=>driveActive()&&V3.on&&(drivePerspective==='dash'||drivePerspective==='full');
+const mirrorActive=()=>driveActive()&&V3.on&&(drivePerspective==='left'||drivePerspective==='right');
+const cabActive=()=>V3.on&&driveActive()&&(drivePerspective==='dash'||mirrorActive());
+function driveDisplay(){
+  document.body.classList.toggle('driver-mode',driveActive());
+  document.body.classList.toggle('driver-camera',backupActive()&&drivePerspective==='full');
+  document.body.classList.toggle('driver-cab',cabActive());
+  document.body.classList.toggle('mirror-left',mirrorActive()&&drivePerspective==='left');
+  document.body.classList.toggle('mirror-right',mirrorActive()&&drivePerspective==='right');
+  if(cabActive()) $('cabInterior').style.setProperty('--wheel-turn',`${S.tk.d*135}deg`);
+  const labels={dash:'Driver POV · dash camera',left:'Driver POV · left mirror',right:'Driver POV · right mirror',full:'Backup camera · full screen',outside:'Exterior view'};
+  const label=V3.on?labels[drivePerspective]:'Top view (2D)';
+  if($('driveLabel').textContent!==label) $('driveLabel').textContent=label;
+  for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right']]){
+    const btn=$(id), active=String(V3.on&&drivePerspective===mode);
+    if(btn.getAttribute('aria-pressed')!==active)btn.setAttribute('aria-pressed',active);
+    btn.disabled=V3.ok===false;
+  }
+  $('driveView').disabled=V3.ok===false;
+}
+function chooseDriverView(mode){
+  if(!driveActive()||V3.ok===false) return;
+  drivePerspective=mode; setView('chase',true,false); driveDisplay();
+}
+function toggleDriverView(){
+  chooseDriverView(drivePerspective==='full'?'outside':drivePerspective==='outside'?'dash':'full');
+}
+for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right']]) $(id).addEventListener('click',()=>{chooseDriverView(mode);$(id).blur();});
+window.addEventListener('keydown',e=>{
+  if(!driveActive()||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea,[contenteditable]')||document.querySelector('.modal.open')) return;
+  const mode={q:'left',c:'dash',e:'right'}[e.key.toLowerCase()];
+  if(mode){e.preventDefault();e.stopImmediatePropagation();chooseDriverView(mode);}
+},{capture:true});
+$('driveView').addEventListener('click',()=>{toggleDriverView();$('driveView').blur();});
+$('driveRestart').addEventListener('click',()=>{restart();$('driveRestart').blur();});
+$('driveExit').addEventListener('click',()=>{driverMode=false;restart();setView('top',true,false);driveDisplay();started=false;$('start').style.display='';});
+$('driveStart').addEventListener('click',()=>{
+  if(HAND.loading) return;
+  driverMode=true; drivePerspective='dash'; practiceOnly=false; keyboardLesson=true; guideEnabled=true; started=true;
+  $('start').style.display='none'; initAudio(); restart();
+});
+let keyboardLesson=false, guideEnabled=true;
+$('startKb').addEventListener('click',()=>{ keyboardLesson=true; $('start').style.display='none'; started=true; initAudio(); toast('Hold <b>Come back</b> (↓) to start the driver reversing',2600); });
+$('practice').addEventListener('click',()=>{
+  if(HAND.loading) return;
+  practiceOnly=true; keyboardLesson=true; guideEnabled=true; started=true;
+  $('start').style.display='none'; $('newBtn').textContent='Backing setup'; initAudio(); restart();
+});
+function practiceAligned(){
+  const t=S.tr, th=t.ph;
+  S.tk={x:t.x+TK.ball*Math.cos(th),y:t.y+TK.ball*Math.sin(th),th,v:0,d:0};
+  S.state='parked'; S.result={ok:true,d:offset().d}; startHookup();
+}
+$('startCam').addEventListener('click',async()=>{ $('startCam').disabled=true; const ok=await startCamera(); $('startCam').disabled=false;
+  if(!ok) return; $('start').style.display='none'; started=true; toast('Hand up, palm toward you, hold still until the ring is green. Then beckon. Palm down = slow, palm out = stop.',3800); });
+
+// ================= CHARACTERS (Unrailed-style voxel people) =================
+// Same box format as the vehicles, in the character's own frame: +x forward, +y right, z up, feet at z=0.
+// Arms are separate limbs with shoulder/elbow joints so they can act out the spotter signals.
+const SKIN='#e2aa7e', SHIRT='#3b4048', VEST='#ff7a1a', REFL='#eef3f5', JEANS='#30507f', BOOT='#4a3526', HAT='#f6f6f2', GLOVE='#e8c33a';
+function spotterBody(){
+  return [
+    ...M(-0.10,0.15,0.03,0.21,0,0.12,BOOT),                              // boots
+    ...M(-0.08,0.08,0.04,0.19,0.12,0.62,JEANS),                           // legs
+    B(-0.13,0.13,-0.23,0.23,0.60,1.18,SHIRT),                             // shirt
+    B(-0.15,0.15,-0.25,0.25,0.68,1.16,VEST),                              // hi-vis vest
+    B(-0.155,0.155,-0.255,0.255,0.80,0.85,REFL), B(-0.155,0.155,-0.255,0.255,0.97,1.02,REFL),   // reflective bands
+    ...M(0.150,0.157,0.09,0.14,0.68,1.16,REFL), ...M(-0.157,-0.150,0.09,0.14,0.68,1.16,REFL),   // reflective braces
+    B(-0.20,0.20,-0.21,0.21,1.18,1.58,SKIN,{part:'head'}),                // big Unrailed head
+    ...M(0.200,0.207,0.06,0.12,1.37,1.46,'#1d1f24',{part:'head'}),        // eyes
+    B(0.200,0.206,-0.05,0.05,1.25,1.28,'#b86e52',{part:'head'}),          // mouth
+    B(-0.21,0.17,-0.215,0.215,1.46,1.56,'#6b4a2f',{part:'head'}),         // hair under the hat
+    B(-0.22,0.22,-0.23,0.23,1.56,1.70,HAT,{part:'head'}),                 // hard hat
+    B(-0.24,0.31,-0.25,0.25,1.56,1.60,HAT,{part:'head'}),                 // hat brim (peak forward)
+    B(-0.03,0.03,-0.235,0.235,1.62,1.68,'#dcdcd6',{part:'head'}),         // hat ridge
+  ];
+}
+// one arm: boxes hang from the joint along -z
+const ARM={ upper:[B(-0.065,0.065,-0.07,0.07,-0.30,0.02,VEST)],
+            fore:[B(-0.058,0.058,-0.06,0.06,-0.27,0,SHIRT)],
+            hand:[B(-0.03,0.07,-0.075,0.075,-0.15,0,GLOVE), B(0.05,0.075,-0.02,0.04,-0.11,-0.03,GLOVE)] };   // glove + thumb
+function driverBody(){
+  return [
+    B(-0.16,0.14,-0.20,0.20,0.95,1.40,'#2f6db5'),                         // shirt
+    B(-0.17,0.17,-0.17,0.17,1.40,1.74,'#c98d5e',{part:'dhead'}),           // head
+    ...M(0.170,0.176,0.05,0.10,1.56,1.63,'#1d1f24',{part:'dhead'}),       // eyes
+    B(-0.18,0.18,-0.18,0.18,1.70,1.80,'#2b2e33',{part:'dhead'}),           // cap
+    B(0.0,0.30,-0.16,0.16,1.70,1.73,'#2b2e33',{part:'dhead'}),             // cap peak
+    B(0.10,0.22,-0.30,0.30,1.08,1.18,'#2b2e33'),                           // arms on the wheel
+  ];
+}
+const CHAR={ spotter:spotterBody(), driver:driverBody() };
+CHAR.spotter2d=[...CHAR.spotter, ...M(-0.07,0.07,0.25,0.38,0.50,1.12,VEST), ...M(-0.07,0.07,0.25,0.38,0.38,0.52,GLOVE)];   // top view: arms down
+
+// where the spotter stands: driver's side of the trailer tongue, clear of the truck's path, in the driver's mirror
+// (WSP SWP: stand on the driver's side, stay visible in the mirror, don't walk with the truck)
+const SPOT={local:[-0.5,-3.4]};   // trailer frame: 0.5 m back from the coupler, 3.4 m out on the driver's side (clear sight line to the ball)
+function spotterPose(){
+  if(hookOn()){ const p=toWorld([S.tr.x,S.tr.y],S.tr.ph,-0.35,-0.95); return {x:p[0],y:p[1],th:Math.atan2(S.tr.y-p[1],S.tr.x-p[0])}; }   // beside the tongue, driver's side
+  const p=toWorld([S.tr.x,S.tr.y],S.tr.ph,SPOT.local[0],SPOT.local[1]);
+  const mir=toWorld([S.tk.x,S.tk.y],S.tk.th,3.0,-1.15), b=ballPos();
+  const tx=0.5*(mir[0]+b[0]), ty=0.5*(mir[1]+b[1]);                 // face between the driver's mirror and the hitch
+  return {x:p[0],y:p[1],th:Math.atan2(ty-p[1],tx-p[0])};
+}
+function spotterHit(){ const p=spotterPose(), T=truckPoly(); if(inPoly([p.x,p.y],T)) return true;
+  for(let i=0;i<4;i++){ const a=T[i], b=T[(i+1)%4], ex=b[0]-a[0], ey=b[1]-a[1], L=ex*ex+ey*ey, u=clamp(((p.x-a[0])*ex+(p.y-a[1])*ey)/L,0,1);
+    if(Math.hypot(a[0]+u*ex-p.x,a[1]+u*ey-p.y)<0.3) return true; } return false; }
+
+// ---- arm animation: target joint angles per signal, eased toward ----
+// fwd = raise forward, side = raise outward, elbow = forearm bend forward, wrist = hand tilt, palm = hand turn (0 palm in, 1.57 palm forward)
+const POSES={
+  idle:  {fwd:0.08,side:0.10,elbow:0.15,wrist:0,palm:0},
+  ready: {fwd:1.25,side:0.30,elbow:1.25,wrist:0.0,palm:-1.4},
+  back:  {fwd:1.25,side:0.30,elbow:1.35,wrist:0.0,palm:-1.4},
+  stop:  {fwd:2.05,side:0.18,elbow:0.35,wrist:-0.5,palm:1.57},
+  slow:  {fwd:0.35,side:1.45,elbow:0.10,wrist:0.0,palm:0},
+  point: {fwd:0.25,side:1.50,elbow:0.0,wrist:0,palm:0},
+  fwd:   {fwd:1.45,side:0.15,elbow:0.35,wrist:-0.6,palm:1.57},
+};
+const ARMS={R:{...POSES.idle},L:{...POSES.idle}};
+function armTargets(t){
+  // which signal is showing and which arm gives it: the tracked hand if signalling by camera, else the right arm
+  const ho=HAND.out, hs=ho?.signal||'none', side=hs!=='none'?(['R','L'].find(k=>ho.hands[k]&&(hs==='stop'?ho.hands[k].stop:hs==='slow'?ho.hands[k].slow:ho.hands[k].on))||'R'):(V3.mode==='pov'?'L':'R');   // in spotter view the keyboard signals show on the left arm, clear of the side panel
+  const sig=S.sig.stop?'stop':S.sig.slow?'slow':S.sig.back?'back':S.sig.left?'left':S.sig.right?'right':S.sig.fwd?'fwd':(HAND.on&&ho?.armed)?'ready':'none';
+  const tgt={R:{...POSES.idle},L:{...POSES.idle}};
+  const sway=0.05*Math.sin(t*1.3); tgt.R.fwd+=sway; tgt.L.fwd-=sway;
+  if(sig==='left'||sig==='right'){ tgt[sig==='left'?'L':'R']={...POSES.point}; }
+  else if(sig==='fwd'){ const e=0.35+0.35*(0.5+0.5*Math.sin(t*7)); tgt.R={...POSES.fwd,elbow:e}; tgt.L={...POSES.fwd,elbow:e}; }
+  else if(sig!=='none'){ const a={...POSES[sig]};
+    if(sig==='back') a.elbow=1.0+0.75*(0.5+0.5*Math.sin(t*8.5));        // beckon: forearm waves back toward the face
+    if(sig==='slow') a.side=1.35+0.18*(0.5+0.5*Math.sin(t*6));          // slow: pat down
+    tgt[side]=a; }
+  return tgt;
+}
+function updateArms(dt,t){ const tg=armTargets(t), k=1-Math.exp(-dt*14);
+  for(const s of ['R','L']) for(const j in tg[s]) ARMS[s][j]+=(tg[s][j]-ARMS[s][j])*k; }
+
+// ================= 3D VIEW: a small WebGL voxel renderer =================
+// Draws the same box lists as the top view. World stays in sim metres; converted to a right-handed frame (y flipped) for GL.
+const V3={on:false,mode:'top',gl:null,prog:null,ok:null,eye:[0,0,0],look:[0,0,0],vp:null,yawOff:0,pitchOff:0,orbit:{az:-2.2,el:0.42,r:13},drag:null,lastT:0};
+const AF={ I:()=>[1,0,0,0, 0,1,0,0, 0,0,1,0],
+  T:(x,y,z)=>[1,0,0,x, 0,1,0,y, 0,0,1,z],
+  Rz:t=>{const c=Math.cos(t),s=Math.sin(t); return [c,-s,0,0, s,c,0,0, 0,0,1,0];},
+  Ry:t=>{const c=Math.cos(t),s=Math.sin(t); return [c,0,s,0, 0,1,0,0, -s,0,c,0];},
+  Rx:t=>{const c=Math.cos(t),s=Math.sin(t); return [1,0,0,0, 0,c,-s,0, 0,s,c,0];},
+  mul:(A,B)=>[ A[0]*B[0]+A[1]*B[4]+A[2]*B[8], A[0]*B[1]+A[1]*B[5]+A[2]*B[9], A[0]*B[2]+A[1]*B[6]+A[2]*B[10], A[0]*B[3]+A[1]*B[7]+A[2]*B[11]+A[3],
+               A[4]*B[0]+A[5]*B[4]+A[6]*B[8], A[4]*B[1]+A[5]*B[5]+A[6]*B[9], A[4]*B[2]+A[5]*B[6]+A[6]*B[10], A[4]*B[3]+A[5]*B[7]+A[6]*B[11]+A[7],
+               A[8]*B[0]+A[9]*B[4]+A[10]*B[8], A[8]*B[1]+A[9]*B[5]+A[10]*B[9], A[8]*B[2]+A[9]*B[6]+A[10]*B[10], A[8]*B[3]+A[9]*B[7]+A[10]*B[11]+A[11] ],
+  ap:(A,x,y,z)=>[A[0]*x+A[1]*y+A[2]*z+A[3], A[4]*x+A[5]*y+A[6]*z+A[7], A[8]*x+A[9]*y+A[10]*z+A[11]] };
+const poseM=p=>AF.mul(AF.T(p.x,p.y,p.z||0),AF.Rz(p.th));
+function boxM(b,dyn){ let r=b.r||0, px, py; if(b.steer){ r=dyn.steer||0; [px,py]=b.pv; } else if(!r) return null; else { px=(b.x[0]+b.x[1])/2; py=(b.y[0]+b.y[1])/2; }
+  return AF.mul(AF.T(px,py,0),AF.mul(AF.Rz(r),AF.T(-px,-py,0))); }
+const hexRGB={}; function rgb(h){ if(hexRGB[h]) return hexRGB[h]; const n=parseInt(h.slice(1),16); return hexRGB[h]=[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255]; }
+const SUN3=[0.45,0.35];                                       // shadow offset per metre of height
+const LDIR=(()=>{ const v=[-0.45,-0.35,1]; const l=Math.hypot(...v); return v.map(x=>x/l); })();
+const FACES=[[0,2,6,4,[-1,0,0]],[1,5,7,3,[1,0,0]],[0,4,5,1,[0,-1,0]],[2,3,7,6,[0,1,0]],[0,1,3,2,[0,0,-1]],[4,6,7,5,[0,0,1]]];
+class VBuf{ constructor(n=60000){ this.a=new Float32Array(n*7); this.n=0; }
+  push(x,y,z,r,g,b,a){ if((this.n+1)*7>this.a.length){ const na=new Float32Array(this.a.length*2); na.set(this.a); this.a=na; } const i=this.n*7, A=this.a; A[i]=x; A[i+1]=-y; A[i+2]=z; A[i+3]=r; A[i+4]=g; A[i+5]=b; A[i+6]=a; this.n++; }
+  reset(){ this.n=0; } }
+// one box: 6 flat-shaded faces into `buf`; its drop shadow (projected onto the ground along the sun) into `sh`
+function emitBox(buf,sh,b,Mw,col,alpha){
+  const C=[]; for(let k=0;k<2;k++) for(let j=0;j<2;j++) for(let i=0;i<2;i++) C.push(AF.ap(Mw,b.x[i],b.y[j],b.z[k]));
+  const c=rgb(col);
+  for(const [a0,a1,a2,a3,n0] of FACES){
+    const n=[Mw[0]*n0[0]+Mw[1]*n0[1]+Mw[2]*n0[2], Mw[4]*n0[0]+Mw[5]*n0[1]+Mw[6]*n0[2], Mw[8]*n0[0]+Mw[9]*n0[1]+Mw[10]*n0[2]];
+    let f=0.52+0.5*Math.max(0,n[0]*LDIR[0]+n[1]*LDIR[1]+n[2]*LDIR[2])+0.08*n[2]; f=Math.min(1.08,f);
+    const r=c[0]*f, g=c[1]*f, bl=c[2]*f, q=[C[a0],C[a1],C[a2],C[a3]];
+    for(const k of [0,1,2,0,2,3]) buf.push(q[k][0],q[k][1],q[k][2],r,g,bl,alpha);
+  }
+  if(sh&&b.z[1]>0.05&&alpha>0.5){ const P=C.map(p=>[p[0]+SUN3[0]*p[2],p[1]+SUN3[1]*p[2]]), z=0.035;
+    for(const [a0,a1,a2,a3] of FACES){ const q=[P[a0],P[a1],P[a2],P[a3]]; for(const k of [0,1,2,0,2,3]) sh.push(q[k][0],q[k][1],z,0,0,0,0.30); } }
+}
+function emitModel(buf,tbuf,sh,list,pose,dyn={},skip){
+  const P=poseM(pose);
+  for(const b of list){ if(skip&&skip(b)) continue;
+    const bm=boxM(b,dyn), Mw=bm?AF.mul(P,bm):P, col=boxColour(b,dyn);
+    const alpha=b.tag==='glass'?0.38:(b.a??1);
+    emitBox(alpha<1?tbuf:buf, alpha<1?null:sh, b, Mw, col, alpha); }
+}
+
+// Renderer-only character upgrade. Use Three.js geometry when available and
+// equivalent local geometry offline. The original renderer owns depth and POV.
+function makeWorker(T){
+  const cache=new Map(), pi=Math.PI;
+  function sphere(lo,hi){
+    const k=lo+':'+hi;if(cache.has(k))return cache.get(k);
+    const w=12,h=hi-lo===pi?8:4,a=[];
+    if(T){const g=new T.SphereGeometry(1,w,h,0,2*pi,lo,hi-lo),p=g.attributes.position;
+      for(const i of g.index.array)a.push(p.getX(i),-p.getZ(i),p.getY(i));g.dispose();}
+    else{
+      const p=(i,j)=>{const u=i/w*2*pi,t=lo+(hi-lo)*j/h;return [-Math.cos(u)*Math.sin(t),-Math.sin(u)*Math.sin(t),Math.cos(t)];};
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+        const A=p(i+1,j),B=p(i,j),C=p(i,j+1),D=p(i+1,j+1);
+        if(j||lo!==0)a.push(...A,...B,...D);if(j<h-1||hi!==pi)a.push(...B,...C,...D);
+      }
+    }
+    const q=new Float32Array(a);cache.set(k,q);return q;
+  }
+  function ell(x,y,z,rx,ry,rz,col,lo=0,hi=pi){
+    const q=sphere(lo,hi),a=new Float32Array(q.length*2);
+    for(let i=0,j=0;i<q.length;i+=3,j+=6){
+      const u=q[i]/rx,v=q[i+1]/ry,w=q[i+2]/rz,l=Math.hypot(u,v,w);
+      a[j]=x+q[i]*rx;a[j+1]=y+q[i+1]*ry;a[j+2]=z+q[i+2]*rz;
+      a[j+3]=u/l;a[j+4]=v/l;a[j+5]=w/l;
+    }
+    return {a,col:rgb(col)};
+  }
+  const lower=[];
+  for(const y of [-.114,.114])lower.push(ell(.048,y,.073,.151,.093,.073,BOOT),ell(-.005,y,.35,.096,.092,.29,JEANS));
+  const body=[...lower,ell(-.014,0,.62,.127,.188,.14,JEANS),ell(-.01,0,.91,.151,.228,.302,VEST),
+    ell(-.01,0,.91,.153,.230,.304,REFL,1.52,1.66),ell(-.01,0,.91,.153,.230,.304,REFL,1.91,2.06),
+    ell(.016,0,1.20,.070,.070,.11,SKIN),ell(.023,0,1.37,.115,.104,.147,SKIN),ell(.133,0,1.36,.026,.027,.035,SKIN),
+    ell(.027,0,1.49,.145,.123,.114,HAT,0,1.66),ell(.051,0,1.474,.174,.137,.018,HAT),ell(.018,0,1.56,.10,.022,.042,'#dcdcd6')];
+  for(const y of [-1,1])body.push(ell(.023,y*.102,1.36,.032,.022,.046,SKIN),ell(.126,y*.044,1.40,.009,.014,.010,'#302922'));
+  const upper=[ell(0,0,-.139,.067,.067,.17,SHIRT),ell(0,0,-.026,.074,.074,.066,VEST)];
+  const fore=[ell(0,0,-.13,.056,.055,.15,SHIRT),ell(0,0,-.25,.049,.048,.036,GLOVE)];
+  const hand=[ell(.013,0,-.064,.047,.061,.092,GLOVE),ell(.048,.038,-.067,.025,.025,.055,GLOVE)];
+  return {body,lower,upper,fore,hand,limb:[ell(0,0,.5,1,1,.57,'#ffffff')],source:T?'Three.js':'offline'};
+}
+let fieldWorker=makeWorker(null);
+const fieldShadow=new VBuf(1024);
+function emitWorker(buf,parts,m,sx=1,sy=1,sz=1,tint=null){
+  const scaled=sx!==1||sy!==1||sz!==1;
+  for(const {a,col} of parts){
+    const [r,g,b]=tint||col;
+    for(let i=0;i<a.length;i+=6){
+      const x=a[i]*sx,y=a[i+1]*sy,z=a[i+2]*sz;
+      let nx=a[i+3],ny=a[i+4],nz=a[i+5];
+      if(scaled){nx/=sx;ny/=sy;nz/=sz;const l=Math.hypot(nx,ny,nz);nx/=l;ny/=l;nz/=l;}
+      const u=m[0]*nx+m[1]*ny+m[2]*nz,v=m[4]*nx+m[5]*ny+m[6]*nz,w=m[8]*nx+m[9]*ny+m[10]*nz;
+      const f=.49+.51*Math.max(0,u*LDIR[0]+v*LDIR[1]+w*LDIR[2])+.06*w;
+      buf.push(m[0]*x+m[1]*y+m[2]*z+m[3],m[4]*x+m[5]*y+m[6]*z+m[7],m[8]*x+m[9]*y+m[10]*z+m[11],r*f,g*f,b*f,1);
+    }
+  }
+}
+function emitArm(buf,sh,base,side,j,pov){
+  const sg=side==='R'?1:-1;
+  // POV: arms hang off the camera, low and wide like a first-person game, and swing outward so the raised hand never hides the hitch
+  const sh0=AF.mul(base,AF.T(pov?0.32:0,sg*(pov?0.30:0.31),pov?1.08:1.12));
+  const up=AF.mul(sh0,AF.mul(AF.Ry(-(pov?Math.min(j.fwd,1.35):j.fwd)),AF.Rx(sg*(j.side+(pov?0.30:0)))));
+  const el=AF.mul(up,AF.mul(AF.T(0,0,-0.29),AF.Ry(-j.elbow)));
+  const wr=AF.mul(el,AF.mul(AF.T(0,0,-0.27),AF.mul(AF.Ry(-j.wrist),AF.Rz(sg*j.palm))));
+  emitWorker(buf,fieldWorker.upper,up);
+  if(sh){fieldShadow.reset();for(const b of ARM.upper)emitBox(fieldShadow,sh,b,up,b.c,1);}
+  emitWorker(buf,fieldWorker.fore,el);
+  if(sh){fieldShadow.reset();for(const b of ARM.fore)emitBox(fieldShadow,sh,b,el,b.c,1);}
+  emitWorker(buf,fieldWorker.hand,wr);
+  if(sh){fieldShadow.reset();for(const b of ARM.hand)emitBox(fieldShadow,sh,b,wr,b.c,1);}
+}
+// ---- static world: blocky ground, pad, props, plus a ring of trees for the horizon ----
+let STATIC3=null;
+function buildStatic3(){
+  const g=new VBuf(120000), sh=new VBuf(20000); let s=17; const r=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
+  const tile=(x0,y0,x1,y1,z,base,vary)=>{ const c=rgb(base), f=1+(r()-0.5)*vary; for(const [x,y] of [[x0,y0],[x1,y0],[x1,y1],[x0,y0],[x1,y1],[x0,y1]]) g.push(x,y,z,c[0]*f,c[1]*f,c[2]*f,1); };
+  for(let y=-60;y<60;y++) for(let x=-60;x<60;x++){ if(x>=-8&&x<8&&y>=-16&&y<11) continue; tile(x,y,x+1,y+1,0,'#6aaa48',0.12); }
+  for(let y=-16;y<11;y+=1) for(let x=-8;x<8;x+=1){ const inPad=x>=-7.25&&x+1<=7.25&&y>=-15.25&&y+1<=9.75; if(!inPad) tile(x,y,x+1,y+1,0,'#6aaa48',0.12); }
+  for(let y=-15.25;y<9.75-1e-6;y+=0.5) for(let x=-7.25;x<7.25-1e-6;x+=0.5) tile(x,y,x+0.5,y+0.5,0.02,'#aaa292',0.10);
+  for(const x of [-4.2,4.2]) emitBox(g,null,B(x-0.06,x+0.06,-1,7.4,0.02,0.03,'#f2d45c'),AF.I(),'#f2d45c',1);   // stall lines
+  emitBox(g,null,B(-7.35,7.35,-15.35,9.85,0,0.012,'#8f887a'),AF.I(),'#8f887a',1);                             // pad edge (below the pad tiles)
+  for(const q of PROPS) emitModel(g,g,sh,q.m,q.p,{});
+  for(let i=0;i<46;i++){ const a=i/46*Math.PI*2+r()*0.1, R=19+r()*14, x=Math.cos(a)*R, y=Math.sin(a)*R*0.9-2; if(Math.abs(x)<9&&y>-18&&y<12) continue;
+    emitModel(g,g,sh,treeModel(0.8+r()*0.9),{x,y,th:r()*3},{}); }
+  return {g,sh};
+}
+// ---- GL plumbing ----
+function initGL(){
+  if(V3.ok!==null) return V3.ok;
+  const c=$('g3'), gl=c.getContext('webgl',{antialias:true,stencil:true,alpha:false});
+  if(!gl){ V3.ok=false; return false; }
+  const vs=`attribute vec3 p; attribute vec4 c; uniform mat4 vp; uniform vec3 eye; varying vec4 vc; varying float fd;
+    void main(){ gl_Position=vp*vec4(p,1.0); vc=c; fd=distance(p,eye); }`;
+  const fs=`precision mediump float; varying vec4 vc; varying float fd; uniform vec3 fogc;
+    void main(){ float f=clamp((fd-22.0)/38.0,0.0,0.75); gl_FragColor=vec4(mix(vc.rgb,fogc,f),vc.a); }`;
+  const sh=(t,src)=>{ const s=gl.createShader(t); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  try{ const p=gl.createProgram(); gl.attachShader(p,sh(gl.VERTEX_SHADER,vs)); gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs)); gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    V3.gl=gl; V3.prog=p; V3.loc={p:gl.getAttribLocation(p,'p'),c:gl.getAttribLocation(p,'c'),vp:gl.getUniformLocation(p,'vp'),eye:gl.getUniformLocation(p,'eye'),fogc:gl.getUniformLocation(p,'fogc')};
+    STATIC3=buildStatic3();
+    V3.bufS=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,V3.bufS); gl.bufferData(gl.ARRAY_BUFFER,STATIC3.g.a.subarray(0,STATIC3.g.n*7),gl.STATIC_DRAW);
+    V3.bufSS=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,V3.bufSS); gl.bufferData(gl.ARRAY_BUFFER,STATIC3.sh.a.subarray(0,STATIC3.sh.n*7),gl.STATIC_DRAW);
+    V3.bufD=gl.createBuffer(); V3.dyn=new VBuf(20000); V3.tr=new VBuf(2000); V3.dsh=new VBuf(20000);
+    V3.ok=true;
+  }catch(e){ console.error(e); V3.ok=false; }
+  return V3.ok;
+}
+function perspective(fy,a,n,f){ const t=1/Math.tan(fy/2); return [t/a,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]; }
+function lookAt(e,c,u){ const z=norm([e[0]-c[0],e[1]-c[1],e[2]-c[2]]), x=norm(cross(u,z)), y=cross(z,x);
+  return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,e),-dot(y,e),-dot(z,e),1]; }
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], norm=v=>{ const l=Math.hypot(...v)||1; return v.map(x=>x/l); };
+function mat4mul(a,b){ const o=new Array(16); for(let i=0;i<4;i++) for(let j=0;j<4;j++){ let s=0; for(let k=0;k<4;k++) s+=a[k*4+j]*b[i*4+k]; o[i*4+j]=s; } return o; }
+const g3=p=>[p[0],-p[1],p[2]];        // sim -> GL world
+function drawBuf(buf,n){ const gl=V3.gl, L=V3.loc; gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.enableVertexAttribArray(L.p); gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,28,0);
+  gl.enableVertexAttribArray(L.c); gl.vertexAttribPointer(L.c,4,gl.FLOAT,false,28,12); gl.drawArrays(gl.TRIANGLES,0,n); }
+function upload(v){ const gl=V3.gl; gl.bindBuffer(gl.ARRAY_BUFFER,V3.bufD); gl.bufferData(gl.ARRAY_BUFFER,v.a.subarray(0,v.n*7),gl.DYNAMIC_DRAW); return v.n; }
+// ---- cameras ----
+function camera3d(dt){
+  if(mirrorActive()){
+    const t=S.tk, u=hd(t.th), side=drivePerspective==='left'?-1:1, right=[-u[1],u[0]];
+    V3.eye=[t.x+u[0]*2.05+right[0]*side*1.22,t.y+u[1]*2.05+right[1]*side*1.22,1.66];
+    V3.look=[V3.eye[0]-u[0]*5.5+right[0]*side*.45,V3.eye[1]-u[1]*5.5+right[1]*side*.45,.68];
+    return;
+  }
+  if(backupActive()){
+    const t=S.tk, u=hd(t.th), b=ballPos();
+    V3.eye=[b[0]+u[0]*.15,b[1]+u[1]*.15,1.35];
+    V3.look=[b[0]-u[0]*1.18,b[1]-u[1]*1.18,.36];
+    return;
+  }
+  const sp=spotterPose(), b=ballPos(), cp=[S.tr.x,S.tr.y];
+  if(hookOn()){
+    const c=[S.tr.x,S.tr.y,0.55];
+    if(V3.mode==='pov'){ const eye=[...toWorld([sp.x,sp.y],sp.th,-0.05,0),1.5], yaw=Math.atan2(c[1]-eye[1],c[0]-eye[0])+V3.yawOff, dist=Math.hypot(c[0]-eye[0],c[1]-eye[1]);
+      const pitch=clamp(Math.atan2(c[2]-eye[2],dist)+V3.pitchOff,-1.45,0.9); V3.eye=eye; V3.look=[eye[0]+Math.cos(yaw)*Math.cos(pitch),eye[1]+Math.sin(yaw)*Math.cos(pitch),eye[2]+Math.sin(pitch)]; }
+    else {
+      const [a,e,r0]=HOOK_ORBITS[isLabAngle(HC.angle)?(HC.angle==='labWide'?'side':'close'):HC.angle]||HOOK_ORBITS.side;
+      const az=S.tr.ph+a+HC.az, el=clamp(e+HC.el,0.07,1.48), r=clamp(r0*HC.zoom,1.15,7.2);
+      V3.eye=[c[0]+Math.cos(az)*Math.cos(el)*r,c[1]+Math.sin(az)*Math.cos(el)*r,c[2]+Math.sin(el)*r]; V3.look=c;
+    }
+    return;
+  }
+  if(V3.mode==='pov'){
+    // spotter's eyes; looks between the hitch and the truck. Drag to look around.
+    const eye=[...toWorld([sp.x,sp.y],sp.th,-0.32,0),1.58];
+    const aC=Math.atan2(cp[1]-eye[1],cp[0]-eye[0]), aB=Math.atan2(b[1]-eye[1],b[0]-eye[0]);
+    let d=aB-aC; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI;
+    const yaw=aC+d*0.5+V3.yawOff, mid=[0.5*(cp[0]+b[0]),0.5*(cp[1]+b[1])], dist=Math.hypot(mid[0]-eye[0],mid[1]-eye[1]);
+    const pitch=clamp(Math.atan2(0.6-eye[2],dist)+V3.pitchOff,-1.3,1.0);
+    V3.eye=eye; V3.look=[eye[0]+Math.cos(yaw)*Math.cos(pitch),eye[1]+Math.sin(yaw)*Math.cos(pitch),eye[2]+Math.sin(pitch)];
+  } else {
+    // third person: orbit around the hitch area; drag to orbit, wheel to zoom
+    const c=[0.5*(cp[0]+b[0])*0.6+sp.x*0.4, 0.5*(cp[1]+b[1])*0.6+sp.y*0.4, 0.6], o=V3.orbit;
+    const az=Math.atan2(sp.y-c[1],sp.x-c[0])+o.az+2.2;
+    V3.eye=[c[0]+Math.cos(az)*Math.cos(o.el)*o.r, c[1]+Math.sin(az)*Math.cos(o.el)*o.r, c[2]+Math.sin(o.el)*o.r]; V3.look=c;
+  }
+}
+function view3Centre(){ if(driveActive()) return innerWidth/2; if(hookOn()) return (innerWidth-(hookPanel==='check'&&innerWidth>650?326:0))/2; const r=(clean()?0:(innerWidth>900?340:0)); return (innerWidth-r)/2; }
+function render3d(dt){
+  if(!initGL()) return false;
+  const gl=V3.gl, c=$('g3'), d=Math.min(2,window.devicePixelRatio||1), w=Math.round(innerWidth*d), h=Math.round(innerHeight*d);
+  if(c.width!==w||c.height!==h){ c.width=w; c.height=h; }
+  const t=performance.now()/1000; updateArms(dt,t); camera3d(dt);
+  const fov=(mirrorActive()?48:backupActive()?Math.max(96,Math.min(110,64*innerHeight/innerWidth)):V3.mode==='pov'?(hookOn()?clamp(64*HC.zoom,43,86):62):48)*D2R, P=perspective(fov,w/h,0.05,140), Vw=lookAt(g3(V3.eye),g3(V3.look),[0,0,1]);
+  V3.cx=view3Centre(); P[8]=-(V3.cx/innerWidth*2-1);          // shift the image centre left of the side panel
+  V3.vp=mat4mul(P,Vw);
+  // dynamic geometry: truck, trailer, driver, spotter (in POV only your own arms show)
+  const D=V3.dyn, T=V3.tr, SH=V3.dsh; D.reset(); T.reset(); SH.reset();
+  const dyn=vehicleDyn(), tp={x:S.tk.x,y:S.tk.y,th:S.tk.th}, rp={x:S.tr.x,y:S.tr.y,th:S.tr.ph};
+  tp.z=hookOn()?hookGeom().tz:0; emitModel(D,T,SH,MOD.truck,tp,dyn); emitModel(D,T,SH,trailerNow(),rp,{tr:1});
+  const lookBack=Math.abs(S.tk.v)>0.02||S.cmd.back||S.cmd.slow;
+  const dp=AF.mul(poseM(tp),AF.T(2.15,-0.47,0)), hy=lookBack?-1.1:0;                 // driver turns to the mirror while reversing
+  for(const b of CHAR.driver){ const Mw=b.part==='dhead'?AF.mul(dp,AF.mul(AF.T(0,0,1.57),AF.mul(AF.Rz(hy),AF.T(0,0,-1.57)))):dp; emitBox(D,null,b,Mw,b.c,1); }
+  const sp=spotterPose(), spM=poseM(sp), pov=V3.mode==='pov';
+  emitWorker(D,pov?fieldWorker.lower:fieldWorker.body,spM);
+  if(!pov){fieldShadow.reset();for(const b of CHAR.spotter)emitBox(fieldShadow,SH,b,spM,b.c,1);}
+  let armBase=spM;
+  if(pov&&!hookOn()){ // arms face the centre of the visible picture (left of the side panel), so they show beside the hitch, not under the panel
+    const yaw=Math.atan2(V3.look[1]-V3.eye[1],V3.look[0]-V3.eye[0]);
+    let best=yaw, be=1e9; for(let a=-0.6;a<=0.6;a+=0.02){ const p=proj3(V3.eye[0]+Math.cos(yaw+a)*5,V3.eye[1]+Math.sin(yaw+a)*5,V3.eye[2]); if(p&&Math.abs(p[0]-V3.cx)<be){ be=Math.abs(p[0]-V3.cx); best=yaw+a; } }
+    armBase=poseM({x:V3.eye[0],y:V3.eye[1],th:best}); }
+  if(pov&&hookOn()) drawHookHands(D,dt,t);
+  else { emitArm(D,pov?null:SH,armBase,'R',ARMS.R,pov); emitArm(D,pov?null:SH,armBase,'L',ARMS.L,pov); }
+  // draw
+  gl.viewport(0,0,w,h); gl.clearColor(0.70,0.85,0.95,1); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+  gl.useProgram(V3.prog); gl.uniformMatrix4fv(V3.loc.vp,false,V3.vp); gl.uniform3fv(V3.loc.eye,g3(V3.eye)); gl.uniform3fv(V3.loc.fogc,[0.70,0.85,0.95]);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+  drawBuf(V3.bufS,STATIC3.g.n);
+  drawBuf(V3.bufD,upload(D));
+  // shadows: each ground pixel darkened once (stencil), on top of the ground but under everything else
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL,0,0xff); gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);
+  drawBuf(V3.bufSS,STATIC3.sh.n); drawBuf(V3.bufD,upload(SH));
+  gl.disable(gl.STENCIL_TEST);
+  // see-through cab glass and coupler last
+  drawBuf(V3.bufD,upload(T));
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  return true;
+}
+// project a sim point to screen pixels (CSS); null if behind the camera
+function proj3(x,y,z){ const m=V3.vp, p=g3([x,y,z]); const cx_=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], cy_=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], cw=m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+  if(cw<0.05) return null; return [(cx_/cw*0.5+0.5)*innerWidth,(1-(cy_/cw*0.5+0.5))*innerHeight,cw]; }
+// overlay on the 2D canvas: ball path, ball/socket rings, distance label
+function backupGuides(){
+  const t={...S.tk}, rows=[], ds=.085, n=40;
+  const project=(x,y,z)=>{const a=proj3(x,y,z);return a?[W-a[0],a[1]]:null;};
+  for(let i=0;i<=n;i++){
+    const b=ballPos(t), u=hd(t.th), w=.39;
+    rows.push([project(b[0]-u[1]*w,b[1]+u[0]*w,.04),project(b[0]+u[1]*w,b[1]-u[0]*w,.04),project(b[0],b[1],HZ)]);
+    t.x-=u[0]*ds;t.y-=u[1]*ds;t.th-=ds*Math.tan(t.d)/TK.L;
+  }
+  cx.save(); cx.lineCap='round';
+  function line(a,b,color,width){if(!a||!b)return;cx.strokeStyle=color;cx.lineWidth=width;cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke();}
+  for(let i=1;i<=n;i++){const c=i<9?'#ff646c':i<22?'#ffce58':'#6de0a7';for(const k of [0,1])line(rows[i-1][k],rows[i][k],c,3);}
+  for(const [i,c] of [[8,'#ff646c'],[21,'#ffce58'],[40,'#6de0a7']])line(rows[i][0],rows[i][1],c,2);
+  cx.setLineDash([5,6]);for(let i=1;i<=n;i++)line(rows[i-1][2],rows[i][2],'rgba(255,255,255,.62)',1.5);cx.setLineDash([]);
+  const b=ballPos(), a=project(b[0],b[1],HZ);if(a){cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.arc(a[0],a[1],5,0,Math.PI*2);cx.stroke();}cx.restore();
+}
+function overlay3d(){
+  screenT(); cx.clearRect(0,0,W,H); if(!V3.vp) return;
+  if(driveActive()){if(backupActive()) backupGuides();return;}
+  if(S.guide&&S.state==='run'){ const tk={...S.tk}; const pts=[]; const st=.1;
+    for(let i=0;i<=30;i++){ const b=ballPos(tk); pts.push(proj3(b[0],b[1],HZ)); const u=hd(tk.th); tk.x-=u[0]*st; tk.y-=u[1]*st; tk.th-=st*Math.tan(tk.d)/TK.L; }
+    cx.setLineDash([8,7]); cx.strokeStyle='rgba(94,240,230,.9)'; cx.lineWidth=2.5; cx.beginPath(); let pen=false;
+    for(const p of pts){ if(!p){ pen=false; continue; } pen?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]); pen=true; } cx.stroke(); cx.setLineDash([]); }
+  const o=offset(), b=ballPos(), pb=proj3(b[0],b[1],0.56), pc=proj3(S.tr.x,S.tr.y,0.69);
+  if(o.d<3&&S.state!=='crash'&&!hookOn()){ const rr=p=>clamp(60/p[2],4,30);
+    if(pc){ cx.strokeStyle='rgba(94,240,230,.95)'; cx.lineWidth=2.5; cx.beginPath(); cx.arc(pc[0],pc[1],rr(pc)*1.4,0,7); cx.stroke(); }
+    if(pb){ cx.strokeStyle='#fff'; cx.lineWidth=2; cx.beginPath(); cx.arc(pb[0],pb[1],rr(pb),0,7); cx.stroke(); } }
+  if(o.d>.6&&pb){ cx.font='700 14px system-ui'; cx.textAlign='center'; cx.lineWidth=4; cx.strokeStyle='rgba(0,0,0,.55)'; cx.fillStyle='#fff';
+    const t=`${o.d.toFixed(1)} m`; cx.strokeText(t,pb[0],pb[1]-18); cx.fillText(t,pb[0],pb[1]-18); }
+  if(V3.mode==='pov'&&!hookOn()){ cx.font='600 12px system-ui'; cx.textAlign='center'; cx.fillStyle='rgba(255,255,255,.75)'; cx.strokeStyle='rgba(0,0,0,.4)'; cx.lineWidth=3;
+    const msg=hookOn()?'Hookup POV · keyboard controls · drag to look · V changes view':'Spotter view · drag to look around · double-click to recentre'; cx.strokeText(msg,V3.cx||W/2,H-96); cx.fillText(msg,V3.cx||W/2,H-96); }
+}
+// ---- view switching and mouse look ----
+const VIEWS=['top','pov','chase'], VNAME={top:'Top',pov:'Spotter',chase:'3D'};
+function setView(m,quiet,remember=true){
+  if(m!=='top'&&!initGL()){ toast('3D view needs WebGL, which this browser has turned off. Staying in top view.',3200); m='top'; }
+  if(m==='pov'&&S.hook) S.hook.wrists={};
+  V3.mode=m; V3.on=m!=='top'; if(V3.on)loadFieldWorker(); document.body.classList.toggle('v3',V3.on); $('viewBtn').textContent='View: '+VNAME[m]; V3.yawOff=0; V3.pitchOff=0;
+  if(remember) try{ localStorage.setItem('hitchView',m); }catch(e){}
+  S.cam.init=false; if(!quiet) toast(m==='pov'?'<b>Spotter view</b>: what you see standing by the trailer. Drag to look around.':m==='chase'?'<b>3D view</b>: drag to orbit, scroll to zoom.':'<b>Top view</b>',2200);
+}
+const HOOK_ANGLES=['pov','side','close','lab','labWide','high','top'];
+const isLabAngle=a=>a==='lab'||a==='labWide';
+const HOOK_ORBITS={side:[1.75,0.54,3.2],close:[1.48,0.25,1.58],high:[1.78,1.28,3.1]};
+const HC={angle:'pov',az:0,el:0,zoom:1};
+function resetHookView(){
+  HC.az=HC.el=V3.yawOff=V3.pitchOff=0; HC.zoom=1; V3.drag=null;
+  if(S.hook) S.hook.wrists={};
+}
+function setHookAngle(angle){
+  if(!HOOK_ANGLES.includes(angle)) return;
+  HC.angle=angle; resetHookView(); setView(angle==='pov'?'pov':angle==='top'?'top':'chase',true,false);
+  if(!V3.on) HC.angle='top';
+  $('hookAngle').value=HC.angle; $('hookAngle').disabled=V3.ok===false; $('resetAngle').disabled=!V3.on;
+  $('labCutaway').hidden=!isLabAngle(HC.angle);
+  if(isLabAngle(HC.angle)) loadThreeLab();
+}
+function cycleView(){
+  if(driveActive()) return toggleDriverView();
+  if(!hookOn()) return setView(VIEWS[(VIEWS.indexOf(V3.mode)+1)%3]);
+  if(V3.ok===false) return toast('3D is unavailable. Staying in Top view.',2200);
+  setHookAngle(HOOK_ANGLES[(HOOK_ANGLES.indexOf(HC.angle)+1)%HOOK_ANGLES.length]);
+}
+function adjustHookView(dx,dy){
+  if(V3.mode==='pov'){ V3.yawOff=clamp(V3.yawOff-dx*0.004,-2.6,2.6); V3.pitchOff=clamp(V3.pitchOff-dy*0.004,-1,0.9); }
+  else { HC.az=(HC.az-dx*0.006)%(2*Math.PI); HC.el=clamp(HC.el+dy*0.005,-1.3,1.3); }
+}
+function zoomHookView(delta){ HC.zoom=clamp(HC.zoom*Math.exp(delta),0.66,2.25); }
+let hookPanel=null;
+function setHookPanel(panel){
+  hookPanel=panel;
+  $('viewDrawer').hidden=panel!=='view'; $('hookMenu').hidden=panel!=='menu';
+  for(const [id,on] of [['viewMenu',panel==='view'],['checkMenu',panel==='check'],['mainMenu',panel==='menu'||panel==='controls'],['allControls',panel==='controls']]) $(id).setAttribute('aria-expanded',String(on));
+  document.body.classList.toggle('hook-check',panel==='check'); document.body.classList.toggle('hook-controls',panel==='controls');
+}
+for(const [id,panel] of [['viewMenu','view'],['checkMenu','check'],['mainMenu','menu'],['allControls','controls']]) $(id).addEventListener('click',()=>setHookPanel(hookPanel===panel||(panel==='menu'&&hookPanel==='controls')?(panel==='controls'?'menu':null):panel));
+$('allControls').addEventListener('click',()=>{if(hookPanel==='controls') $('hkDown').focus();});
+let guideDetails=false, sceneOnly=false;
+for(const [id,cls,on,off] of [['guideDetails','hook-details','Hide guide details','Show guide details'],['sceneOnly','hook-scene-only','Show coaching strip','Clean view']]){
+  $(id).addEventListener('click',()=>{
+    const active=document.body.classList.toggle(cls);
+    if(id==='guideDetails') guideDetails=active; else {sceneOnly=active; if(active) stopCoach();}
+    $(id).setAttribute('aria-pressed',String(active)); $(id).textContent=active?on:off;
+    setHookPanel(null); $('mainMenu').focus();
+  });
+}
+$('menuGuide').addEventListener('click',()=>{ if(keyboardLesson) $('hookGuide').click(); setHookPanel(null); });
+$('hookMenu').querySelectorAll('[data-proxy]').forEach(b=>b.addEventListener('click',()=>{setHookPanel(null); $(b.dataset.proxy).click();}));
+$('hookAngle').addEventListener('change',e=>setHookAngle(e.target.value));
+$('resetAngle').addEventListener('click',resetHookView);
+$('viewBtn').addEventListener('click',cycleView);
+window.addEventListener('keydown',e=>{
+  if(hookOn()&&hookPanel&&e.key==='Escape'){ const id=hookPanel==='check'?'checkMenu':hookPanel==='view'?'viewMenu':'mainMenu'; setHookPanel(null); $(id).focus(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea,[contenteditable]')||e.target.closest('#hookMenu,#viewDrawer')||document.querySelector('.modal.open')) return;
+  if(e.key.toLowerCase()==='v'&&!e.repeat){ cycleView(); return; }
+  if(!hookOn()||!V3.on) return;
+  const d={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,20],ArrowDown:[0,-20]}[e.key];
+  if(!d&&!['+','=','-','_'].includes(e.key)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if(d) adjustHookView(...d); else zoomHookView(e.key==='+'||e.key==='='?-0.12:0.12);
+},{capture:true});
+cv.addEventListener('pointerdown',e=>{ if(!V3.on) return; V3.drag={x:e.clientX,y:e.clientY}; cv.setPointerCapture?.(e.pointerId); });
+cv.addEventListener('pointermove',e=>{ if(!V3.drag) return; const dx=e.clientX-V3.drag.x, dy=e.clientY-V3.drag.y; V3.drag={x:e.clientX,y:e.clientY};
+  if(hookOn()){ adjustHookView(dx,dy); return; }
+  if(V3.mode==='pov'){ V3.yawOff=clamp(V3.yawOff-dx*0.004,-2.6,2.6); V3.pitchOff=clamp(V3.pitchOff-dy*0.004,-1.0,0.9); }
+  else { V3.orbit.az-=dx*0.006; V3.orbit.el=clamp(V3.orbit.el+dy*0.005,0.08,1.35); } });
+const endDrag=()=>{ V3.drag=null; }; cv.addEventListener('pointerup',endDrag); cv.addEventListener('pointercancel',endDrag); cv.addEventListener('lostpointercapture',endDrag);
+cv.addEventListener('dblclick',()=>{ if(hookOn()){ resetHookView(); return; } V3.yawOff=0; V3.pitchOff=0; V3.orbit={az:-2.2,el:0.42,r:13}; });
+cv.addEventListener('wheel',e=>{ if(hookOn()&&V3.on){ e.preventDefault(); zoomHookView(clamp(e.deltaY,-180,180)*0.0015); return; } if(V3.mode!=='chase') return; e.preventDefault(); V3.orbit.r=clamp(V3.orbit.r*Math.exp(e.deltaY*0.001),4,30); },{passive:false});
+
+// ================= PHASE 4: HOOKUP =================
+// Sequence per WSP Trailer Hitching & Towing SWP (PRO-64-1129): lower the jack until the coupler sits fully on the ball and the
+// truck takes the weight; coupler latch locked with a pin; retract and stow the jack; safety chains crossed, not dragging;
+// hitch pin through the receiver; cord not tangled in the chains; lights working.
+// Jack model: L = how far the jack has been cranked (m of leg retraction). The tongue follows L until the coupler seats on the
+// ball (SEAT); after that the truck takes the load (squats up to 3 cm), then the foot lifts off the ground.
+const HK={SEAT:0.10, SQUAT:0.03, LMAX:0.38, RATE:0.055, STOWLIFT:0.12, LIFTTEST:0.015};
+const STEPS=[
+  {k:'seated', t:'Lower the jack until the coupler sits on the ball', req:true},
+  {k:'weight', t:'Keep cranking until the truck takes the weight', req:true},
+  {k:'latched',t:'Close the coupler latch', req:true},
+  {k:'pinned', t:'Lock the latch with its pin', req:true},
+  {k:'liftTest',t:'Lift test: crank up a touch, coupler stays on the ball', req:false},
+  {k:'stowed', t:'Retract the jack foot and stow the jack', req:true},
+  {k:'chains', t:'Cross the safety chains under the tongue', req:true},
+  {k:'inspected',t:'Check the receiver hitch pin and clip', req:true},
+  {k:'cord',   t:'Plug in the light cord, clear of the chains', req:true},
+  {k:'lights', t:'Light check with the driver', req:true},
+];
+const H0=()=>({L:0, crank:0, crankPh:0, seatedOnce:false, latched:false, pinned:false, stowed:false, chainD:null, chainP:null, sel:null,
+  cord:false, inspected:false, lights:false, liftTest:false, lightT:-1, lightTimer:null, t0:0, done:false, log:[], errs:{}, handCue:null, wrists:{}});
+S.hook=H0();
+function hookGeom(h=S.hook){
+  let d, tz;
+  if(h.L<=HK.SEAT){ d=h.L; tz=(h.latched&&h.seatedOnce)?HK.SEAT-h.L:0; }     // latched: lifting the tongue lifts the truck's ball too
+  else { const s=clamp((h.L-HK.SEAT)*0.6,0,HK.SQUAT); d=HK.SEAT+s; tz=-s; }
+  const foot=h.stowed?0.3:Math.max(0,h.L-d);
+  return {d, tz, foot, seated:h.L>=HK.SEAT-0.004, weight:h.L>=HK.SEAT+0.05-1e-6};
+}
+const hookOn=()=>S.state==='hookup'||S.state==='hooked';
+// truck safety loops and 7-pin socket, in the truck frame
+const LOOP={D:[-1.31,-0.32,0.50], P:[-1.31,0.32,0.50]}, SOCKET=[-1.34,-0.62,0.66];
+// truck-frame point -> trailer-frame point (both on the ground plane), z adjusted for truck squat
+function tk2tr(p,tz){ const w=toWorld([S.tk.x,S.tk.y],S.tk.th,p[0],p[1]), c=Math.cos(S.tr.ph), s=Math.sin(S.tr.ph), dx=w[0]-S.tr.x, dy=w[1]-S.tr.y;
+  return [dx*c+dy*s, -dx*s+dy*c, p[2]+tz]; }
+function sagBoxes(out,a,b,sag,minZ,col,sz=0.032){
+  const n=Math.max(4,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])/0.055));
+  for(let i=0;i<=n;i++){ const u=i/n, x=a[0]+(b[0]-a[0])*u, y=a[1]+(b[1]-a[1])*u, z=Math.max(minZ,a[2]+(b[2]-a[2])*u-sag*4*u*(1-u));
+    out.push(B(x-sz/2,x+sz/2,y-sz/2,y+sz/2,z-sz/2,z+sz/2,col,{tag:'hk'})); }
+}
+// trailer boxes for the current hookup state. The base model has no jack, latch, pin, chains or cord; those are added here.
+let TRAIL={key:'',list:null};
+function trailerNow(){
+  const h=S.hook, g=hookGeom(h), drive=!hookOn();
+  const lp=drive?null:{D:tk2tr(LOOP.D,g.tz),P:tk2tr(LOOP.P,g.tz),S:tk2tr(SOCKET,g.tz)};
+  const r3=v=>v.toFixed(3);
+  const key=[r3(h.L),h.latched,h.pinned,h.stowed,h.chainD,h.chainP,h.cord,Math.round(h.crankPh*4)%4,lp?[lp.D,lp.P,lp.S].flat().map(r3).join(','):''].join('|');
+  if(TRAIL.key===key) return TRAIL.list;
+  const W=[], axle=TR.axle, dz=x=>-g.d*clamp((x-axle)/(0-axle),0,1);          // tongue drops; the axle stays put
+  for(const b of MOD.trailerBase){ const xc=(b.x[0]+b.x[1])/2, s=b.fixed?0:dz(xc); W.push(s?{...b,z:[b.z[0]+s,b.z[1]+s]}:b); }
+  const d=-dz(-0.3), jy=0.34;                                                // drop at the hitch area (positive = lower)
+  // latch (yellow lever): up when open, flat when closed; pin through it when locked, else hanging on its tether
+  if(h.latched) W.push(B(-0.2,-0.08,-0.022,0.022,0.76-d,0.80-d,COL.yellow,{tag:'latch'}));
+  else W.push(B(-0.2,-0.165,-0.022,0.022,0.76-d,0.93-d,COL.yellow,{tag:'latch'}));
+  if(h.pinned) W.push(B(-0.125,-0.105,-0.07,0.07,0.755-d,0.775-d,'#d23a30'), B(-0.125,-0.105,0.07,0.095,0.73-d,0.78-d,'#d23a30'));
+  else W.push(B(-0.25,-0.23,0.09,0.11,0.56-d,0.68-d,'#d23a30'));
+  // jack: outer tube on the A-frame, inner leg down to the foot; stowed = swung up along the tongue
+  if(!h.stowed){ const top=0.98-d, tb=0.45-d, ft=g.foot, ph=h.crankPh;
+    W.push(B(-0.56,-0.44,jy-0.06,jy+0.06,tb,top,COL.yellow,{tag:'jack'}));
+    if(tb+0.05>ft+0.1) W.push(B(-0.535,-0.465,jy-0.035,jy+0.035,ft+0.1,tb+0.05,'#c9cfd6'));
+    W.push(B(-0.6,-0.4,jy-0.1,jy+0.1,ft,ft+0.1,COL.dark));
+    const hx=0.07*Math.cos(ph), hy=0.07*Math.sin(ph);                         // crank handle turns as you crank
+    W.push(B(-0.505,-0.495,jy+0.06,jy+0.12,top-0.05,top-0.02,COL.dark), B(-0.5+hx-0.012,-0.5+hx+0.012,jy+0.12+hy*0.4-0.012,jy+0.12+hy*0.4+0.012,top-0.06,top+0.04,COL.dark));
+  } else W.push(B(-1.12,-0.5,jy-0.06,jy+0.06,0.55-d,0.67-d,COL.yellow,{tag:'jack'}), B(-1.24,-1.12,jy-0.1,jy+0.1,0.5-d,0.72-d,COL.dark));
+  // safety chains: coiled on the tongue until hooked; hooked chains hang to the loop with a little sag, never touching the ground
+  for(const [side,sy] of [['D',-1],['P',1]]){ const to=side==='D'?h.chainD:h.chainP, a=[-0.42,sy*0.13,0.5-d];
+    if(!to) for(const [x,y] of [[-0.55,0.17],[-0.45,0.22],[-0.34,0.24],[-0.24,0.2]]) W.push(B(x-0.025,x+0.025,sy*y-0.025,sy*y+0.025,0.52+dz(x),0.56+dz(x),COL.chrome,{tag:'chain'+side}));
+    else sagBoxes(W,a,lp[to],0.09+(to!==side?0.02:0)*(side==='D'?1:-1),0.16,'#c7ccd2'); }
+  // light cord: coiled on the tongue, or run to the truck's socket above the chains
+  if(!h.cord) for(let i=0;i<6;i++){ const a=i/6*2*Math.PI; W.push(B(-0.78+0.07*Math.cos(a)-0.02,-0.78+0.07*Math.cos(a)+0.02,-0.3+0.07*Math.sin(a)-0.02,-0.3+0.07*Math.sin(a)+0.02,0.6-d,0.64-d,'#1f2226',{tag:'cord'})); }
+  else sagBoxes(W,[-0.62,-0.14,0.55-d],lp.S,0.05,0.38,'#1f2226',0.026);
+  TRAIL={key,list:W}; return W;
+}
+// what each lamp shows: during the light check the driver works brakes, then left, then right signal
+function lampOn(b,dyn){ const h=S.hook; if(h.lightT<0) return null; const t=performance.now()/1000-h.lightT; if(t>=3.6) return null;
+  const left=b.y[0]<0, ph=t<1.2?'brake':t<2.4?'L':'R', blink=(t*3)%1<0.55;
+  return ph==='brake'?true:(ph==='L'?left:!left)&&blink; }
+
+// ---------- actions ----------
+const hk$=id=>$(id);
+function hlog(kind,msg){ S.hook.log.push({t:S.t-S.hook.t0,kind,msg}); if(kind==='err'){ blip(220,.18,.18,0,'sawtooth',.7); toast('⚠ '+msg,3200); } else if(kind==='ok'){ blip(990,.08,.1); if(guideDetails&&!sceneOnly) toast(msg,1800); } else if(guideDetails&&!sceneOnly) toast(msg,2200); }
+function mistake(id,msg){ const h=S.hook; h.errs[id]=(h.errs[id]||0)+1; hlog('err',msg); }
+function resetLightCheck(h){
+  if(h.lightTimer!==null) clearTimeout(h.lightTimer);
+  h.lightTimer=null; h.lightT=-1; h.lights=false;
+}
+function startHookup(){
+  if(!(S.state==='parked'&&S.result?.ok)) return;
+  S.state='hookup'; resetLightCheck(S.hook); S.hook=H0(); S.hook.t0=S.t; TRAIL.key=''; $('result').style.display='none'; document.body.classList.add('hookup'); S.cam.init=false;
+  setHookPanel(null); setHookAngle(practiceOnly?'lab':'pov');
+  if(practiceOnly||driverMode) return;
+  toast(S.easy?'<b>Hookup</b>: follow the checklist on the right. Click the parts or use the buttons.':'<b>Hookup</b>: you know the procedure. Checklist hidden in normal mode.',3400);
+}
+function crankStep(dt){
+  const h=S.hook; if(S.state!=='hookup'||!h.crank) return;
+  if(h.stowed){ h.crank=0; return mistake('crankStowed','The jack is stowed. Swing it down before cranking.'); }
+  const g0=hookGeom(h); let L=h.L+h.crank*HK.RATE*dt;
+  if(h.crank<0){ if(h.latched&&h.seatedOnce&&L<HK.SEAT-HK.LIFTTEST){ L=HK.SEAT-HK.LIFTTEST; if(!h.liftTest){ h.liftTest=true; hlog('ok','Lift test passed: the latched coupler holds the ball (the truck rose 1.5 cm).'); } } }
+  h.L=clamp(L,0,HK.LMAX); h.crankPh+=h.crank*dt*7;
+  const g=hookGeom(h);
+  if(g.seated&&!h.seatedOnce){ h.seatedOnce=true; hlog('ok','Coupler is down on the ball.'); }
+  if(g.weight&&!g0.weight) hlog('ok','The truck has taken the weight. Keep cranking to lift the jack foot.');
+  if(h.seatedOnce&&!h.latched&&!g.seated&&g0.seated){ h.seatedOnce=false; hlog('info','Coupler lifted off the ball (it wasn\'t latched).'); }
+  if(h.crank>0&&h.L>=HK.LMAX-1e-4) h.crank=0;
+}
+// Input-neutral action boundary: a future gesture adapter can use the same
+// validated actions. The POV renderer only reads state; it cannot complete steps.
+function act(a,arg){
+  const h=S.hook, id=a==='inspect'?'inspect':a;
+  const visual=['latch','pin','stow','chain','loop','cord','inspect'].includes(a);
+  const part=visual&&S.state==='hookup'?hotspots().find(p=>p.id===id&&(arg==null||p.arg===arg)):null;
+  const snapshot=()=>[h.latched,h.pinned,h.stowed,h.chainD,h.chainP,h.sel,h.cord,h.inspected,h.log.length];
+  const before=part?snapshot():null;
+  const result=applyHookAction(a,arg);
+  const after=part?snapshot():null;
+  if(part&&(before.slice(0,8).some((v,i)=>v!==after[i])||(a==='inspect'&&after[8]>before[8]&&h.log.at(-1)?.kind==='ok')))
+    h.handCue={p:part.p, side:arg==='D'?'L':'R', at:performance.now()/1000};
+  return result;
+}
+function applyHookAction(a,arg){
+  const h=S.hook; if(S.state!=='hookup') return; const g=hookGeom(h); initAudio();
+  // pinch point (SWP hazard list): hands stay off the coupler, chains and cord while the jack is moving the tongue
+  if(h.crank&&!h.stowed&&['latch','pin','chain','loop','cord'].includes(a)){ h.crank=0; return mistake('pinch','Pinch point: stop cranking before you put your hands on the coupler, chains or cord.'); }
+  switch(a){
+    case 'latch':
+      if(h.latched){ if(h.pinned) return mistake('unlatchPinned','Pull the pin before opening the latch.'); h.latched=false; return hlog('info','Latch opened.'); }
+      if(!g.seated) return mistake('latchEarly','Latch can\'t lock: the coupler isn\'t down on the ball yet. Lower the jack first.');
+      h.latched=true; clunk(); return hlog('ok','Coupler latch closed.');
+    case 'pin':
+      if(h.pinned){ if(h.stowed) return mistake('unpinStowed','Swing the jack down before pulling the pin.'); h.pinned=false; return hlog('info','Pin pulled.'); }
+      if(!h.latched) return mistake('pinEarly','The pin only goes in once the latch is closed.');
+      h.pinned=true; blip(1500,.05,.08); return hlog('ok','Latch pinned.');
+    case 'stow':
+      if(h.stowed){ h.stowed=false; return hlog('info','Jack swung back down.'); }
+      if(!(h.latched&&h.pinned)) return mistake('stowEarly','Never stow the jack before the coupler is latched and pinned: the tongue could drop.');
+      if(g.foot<HK.STOWLIFT) return hlog('info',g.weight?'Keep cranking: lift the jack foot well clear of the ground first.':'The jack is still holding the tongue. Crank until the truck takes the weight.');
+      h.stowed=true; clunk(); return hlog('ok','Jack retracted and stowed.');
+    case 'chain':
+      if(h.sel===arg){ h.sel=null; return; }
+      if((arg==='D'?h.chainD:h.chainP)){ if(arg==='D') h.chainD=null; else h.chainP=null; return hlog('info',`${arg==='D'?'Driver':'Passenger'}-side chain unhooked.`); }
+      h.sel=arg; return hlog('info',`${arg==='D'?'Driver':'Passenger'}-side chain picked up. Now pick a loop on the truck.`);
+    case 'loop':
+      if(!h.sel) return hlog('info','Pick up a chain first.');
+      if((h.sel==='D'?h.chainP:h.chainD)===arg) return hlog('info','That loop is taken. Use the other one.');
+      if(h.sel==='D') h.chainD=arg; else h.chainP=arg;
+      { const crossed=h.sel!==arg; blip(1200,.05,.08); hlog(crossed?'ok':'info',`${h.sel==='D'?'Driver':'Passenger'}-side chain hooked to the ${arg==='D'?'driver':'passenger'}-side loop${crossed?' (crossed).':'.'}`); }
+      h.sel=null; return;
+    case 'cord':
+      resetLightCheck(h); h.cord=!h.cord; if(h.cord){ blip(1100,.05,.08); return hlog('ok','Light cord plugged in, routed above the chains.'); } return hlog('info','Cord unplugged.');
+    case 'inspect': h.inspected=true; return hlog('ok','Receiver pin and clip are in place.');
+    case 'lights':
+      if(!h.cord){ h.lightT=-1; return mistake('noLights','Driver works the brakes and signals: no trailer lights. Plug in the cord.'); }
+      if(h.lightTimer!==null) return toast('Light check in progress. Wait for it to finish.',2200);
+      resetLightCheck(h);
+      h.lightT=performance.now()/1000;
+      const timer=setTimeout(()=>{
+        if(S.hook!==h||S.state!=='hookup'||!h.cord||h.lightTimer!==timer) return;
+        h.lightTimer=null; h.lightT=-1; h.lights=true;
+        hlog('ok','Brakes, left and right signals all work.');
+      },3600);
+      h.lightTimer=timer;
+      return hlog('info','Light check in progress: brakes, left signal, right signal.');
+    case 'finish': return finishHookup();
+  }
+}
+function stepDone(k,h=S.hook){ const g=hookGeom(h);
+  return k==='seated'?g.seated||h.stowed||h.latched : k==='weight'?(g.weight||h.stowed) : k==='chains'?(h.chainD==='P'&&h.chainP==='D') : !!h[k]; }
+function finishHookup(){
+  const h=S.hook; if(S.state!=='hookup') return;
+  if(h.lightTimer!==null) return toast('Light check in progress. Wait for it to finish before pressing Done.',2400);
+  if(keyboardLesson&&guideEnabled&&STEPS.some(s=>s.req&&!stepDone(s.k))) return toast('Not finished yet. Follow the highlighted step, then press Enter.',2600);
+  S.state='hooked'; h.done=true; h.crank=0;
+  const miss=STEPS.filter(s=>s.req&&!stepDone(s.k)), straight=(h.chainD&&h.chainD==='D')||(h.chainP&&h.chainP==='P');
+  const nErr=Object.values(h.errs).reduce((a,b)=>a+b,0), pass=!miss.length;
+  const el=$('result');
+  $('resH').innerHTML=pass?(nErr?'<span style="color:var(--warn)">Hooked up, with mistakes</span>':'<span style="color:var(--ok)">Hooked up and ready to tow</span>'):'<span style="color:var(--bad)">Not safe to tow</span>';
+  $('resP').innerHTML=(miss.length?'<b>Not done:</b><br>'+miss.map(s=>'• '+s.t+(s.k==='chains'&&straight?' (hooked straight, not crossed)':'')).join('<br>'):'Every required step is done.')+
+    (nErr?'<br><br><b>Mistakes ('+nErr+'):</b><br>'+h.log.filter(l=>l.kind==='err').map(l=>'• '+l.msg).join('<br>'):'')+
+    (h.liftTest?'':'<br><br><span style="color:var(--mute)">Tip: a lift test (crank the jack up a touch after pinning) confirms the coupler is locked on.</span>');
+  $('resS').textContent=`Hookup time ${(S.t-h.t0).toFixed(0)} s · ${practiceOnly?'backing skipped':`backing ${h.t0.toFixed(1)} s`} · procedure: WSP Trailer Hitching & Towing SWP (PRO-64-1129).`;
+  if(driverMode&&driveReview) $('resS').textContent+=' '+driveReview;
+  $('resCont').style.display='none'; $('resHook').style.display=''; $('resHook').textContent='Redo hookup'; el.style.display='block';
+  pass?chime():blip(220,.3,.15,0,'sawtooth',.6);
+}
+function redoHookup(){ if(!hookOn()) return; S.state='parked'; S.result={ok:true}; startHookup(); }
+
+// ---------- hotspots: clickable parts, drawn over the 2D or 3D view ----------
+function hotspots(){
+  const h=S.hook, g=hookGeom(h), d=g.d, jy=0.34, L=[], tr=(x,y,z)=>{ const w=toWorld([S.tr.x,S.tr.y],S.tr.ph,x,y); return [w[0],w[1],z]; };
+  const tk=(p)=>{ const w=toWorld([S.tk.x,S.tk.y],S.tk.th,p[0],p[1]); return [w[0],w[1],p[2]+g.tz]; };
+  if(!h.stowed) L.push({id:'crank',p:tr(-0.5,jy+0.14,1.0-d),lab:'Jack crank (hold, or hold J)',ico:'J',hold:true});
+  L.push({id:'latch',p:tr(-0.15,0,0.86-d),lab:h.latched?'Open latch':'Close latch (L)',ico:'L',done:h.latched});
+  L.push({id:'pin',p:tr(-0.2,0.12,0.72-d),lab:h.pinned?'Pull pin':'Insert pin (P)',ico:'P',done:h.pinned});
+  L.push({id:'stow',p:tr(-0.52,jy,0.6-d),lab:h.stowed?'Swing jack down':'Stow jack (T)',ico:'T',done:h.stowed});
+  for(const s of ['D','P']){ const hooked=s==='D'?h.chainD:h.chainP; L.push({id:'chain',arg:s,p:tr(-0.4,(s==='D'?-1:1)*0.22,0.56-d),lab:hooked?`Unhook ${s==='D'?'driver':'passenger'}-side chain`:`${s==='D'?'Driver':'Passenger'}-side chain (${s==='D'?1:2})`,ico:s==='D'?'1':'2',sel:h.sel===s,done:!!hooked}); }
+  if(h.sel) for(const s of ['D','P']) L.push({id:'loop',arg:s,p:tk(LOOP[s]),lab:`${s==='D'?'Driver':'Passenger'}-side loop (${s==='D'?1:2})`,ico:s==='D'?'1':'2',target:true});
+  L.push({id:'cord',p:h.cord?tk(SOCKET):tr(-0.78,-0.3,0.66-d),lab:h.cord?'Unplug cord':'Light cord (C)',ico:'C',done:h.cord});
+  L.push({id:'inspect',p:tk([-1.45,0,0.47]),lab:'Receiver pin (I)',ico:'I',done:h.inspected});
+  return L;
+}
+// First-person hookup rig. The keyboard and existing buttons still own input.
+function drawHookHands(buf,dt,t){
+  const h=S.hook, eye=V3.eye;
+  const yaw=Math.atan2(V3.look[1]-eye[1],V3.look[0]-eye[0]);
+  const f=[Math.cos(yaw),Math.sin(yaw),0], r=[-f[1],f[0],0];
+  const add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k), sub=(a,b)=>add(a,b,-1);
+  const parts=S.state==='hookup'&&(h.crank||h.sel)?hotspots():[];
+  const crank=h.crank&&parts.find(p=>p.id==='crank');
+  const selected=h.sel&&parts.find(p=>p.id==='chain'&&p.arg===h.sel);
+  const cue=h.handCue, age=cue?t-cue.at:Infinity;
+  const reach=age>=0&&age<0.72?Math.min(1,age/0.11,(0.72-age)/0.23):0;
+  function limb(a,b,w,col){
+    const d=sub(b,a), n=Math.hypot(...d); if(n<0.001) return;
+    const z=d.map(v=>v/n), x=norm(cross(Math.abs(z[2])>0.95?[0,1,0]:[0,0,1],z)), y=cross(z,x);
+    const m=[x[0],y[0],z[0],a[0],x[1],y[1],z[1],a[1],x[2],y[2],z[2],a[2]];
+    emitWorker(buf,fieldWorker.limb,m,w,w,n,rgb(col));
+  }
+  for(const side of ['L','R']){
+    const sign=side==='L'?-1:1;
+    const shoulder=add(add(add(eye,f,0.28),r,sign*0.25),[0,0,-0.23]);
+    const idle=add(add(add(eye,f,0.57),r,sign*0.30),[0,0,-0.59]);
+    let target=idle;
+    if(crank&&side==='R'){
+      const ph=h.crankPh, p=crank.p;
+      const d=toWorld([p[0],p[1]],S.tr.ph,0.07*Math.cos(ph),0.028*Math.sin(ph)-0.02);
+      target=[d[0],d[1],p[2]-0.04];
+    } else if(reach>0&&cue.side===side&&S.state==='hookup') target=idle.map((v,i)=>lerp(v,cue.p[i],reach));
+    else if(selected&&side===(h.sel==='D'?'L':'R')) target=selected.p;
+    const delta=sub(target,shoulder), len=Math.hypot(...delta);
+    if(len>1.16) target=add(shoulder,delta,1.16/len);
+    const k=1-Math.exp(-dt*20), old=h.wrists[side]||idle;
+    const hand=h.wrists[side]=old.map((v,i)=>lerp(v,target[i],k));
+    const elbow=add(add(add(shoulder,sub(hand,shoulder),0.46),r,sign*0.10),[0,0,-0.13]);
+    const wrist=add(hand,sub(elbow,hand),0.19);
+    limb(shoulder,elbow,0.046,VEST); limb(elbow,wrist,0.040,SHIRT);
+    limb(wrist,add(hand,norm(sub(hand,elbow)),0.038),0.051,GLOVE);
+  }
+}
+let HS=[];
+function hsScreen(p){ if(V3.on) return proj3(p[0],p[1],p[2]); return [SX(p[0]-OBX*p[2]),SY(p[1]-OBL*p[2]),1]; }
+function drawHotspots(){
+  HS=[]; if(S.state!=='hookup') return;
+  screenT(); const hov=HOOK_UI.hover;
+  for(const s of hotspots()){ const q=hsScreen(s.p); if(!q) continue; const r=13; HS.push({...s,x:q[0],y:q[1],r:r+4});
+    const hot=hov&&hov.id===s.id&&hov.arg===s.arg;
+    cx.beginPath(); cx.arc(q[0],q[1],r,0,7); cx.fillStyle=s.sel?'rgba(243,178,60,.95)':s.target?'rgba(94,240,230,.95)':s.done?'rgba(70,211,154,.85)':'rgba(11,15,20,.78)'; cx.fill();
+    cx.lineWidth=hot?3:2; cx.strokeStyle=s.target||s.sel?'#fff':s.done?'#0b0f14':'rgba(94,240,230,.95)'; cx.stroke();
+    cx.font='700 12px system-ui'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillStyle=s.done||s.sel||s.target?'#0b0f14':'#e9eef4'; cx.fillText(s.ico,q[0],q[1]+0.5);
+    if(!sceneOnly&&(hot||(guideDetails&&(s.target||s.sel)))){ cx.font='600 12px system-ui'; const tw=cx.measureText(s.lab).width+14; cx.fillStyle='rgba(11,15,20,.88)'; cx.fillRect(q[0]-tw/2,q[1]-r-26,tw,20); cx.fillStyle='#e9eef4'; cx.fillText(s.lab,q[0],q[1]-r-16); }
+    cx.textBaseline='alphabetic'; }
+}
+const HOOK_UI={hover:null};
+function hitHS(e){ for(const s of HS) if(Math.hypot(e.clientX-s.x,e.clientY-s.y)<=s.r) return s; return null; }
+cv.addEventListener('pointerdown',e=>{ if(S.state!=='hookup') return; const s=hitHS(e); if(!s) return; e.stopImmediatePropagation(); e.preventDefault();
+  if(s.hold){ S.hook.crank=1; const up=()=>{ if(S.hook.crank>0) S.hook.crank=0; window.removeEventListener('pointerup',up); }; window.addEventListener('pointerup',up); }
+  else act(s.id,s.arg); },{capture:true});
+cv.addEventListener('pointermove',e=>{ if(S.state!=='hookup'){ HOOK_UI.hover=null; return; } HOOK_UI.hover=hitHS(e); cv.style.cursor=HOOK_UI.hover?'pointer':''; });
+// keys during hookup
+const HKEY={l:'latch',p:'pin',t:'stow',c:'cord',i:'inspect',b:'lights'};
+window.addEventListener('keydown',e=>{ if(S.state!=='hookup'||e.target.matches('input,select,textarea')||e.target.closest('#hookMenu,#viewDrawer')) return; const k=e.key.toLowerCase();
+  if(k==='j'||k==='k'){ e.preventDefault(); e.stopImmediatePropagation(); S.hook.crank=k==='j'?1:-1; return; }
+  if(e.repeat) return;
+  if(HKEY[k]){ e.stopImmediatePropagation(); act(HKEY[k]); return; }
+  if(k==='escape'&&S.hook.sel){ e.preventDefault(); e.stopImmediatePropagation(); act('chain',S.hook.sel); return; }
+  if(k==='1'||k==='2'){ e.stopImmediatePropagation(); const s=k==='1'?'D':'P'; act(S.hook.sel?'loop':'chain',s); return; }
+  if(k==='enter'&&!(e.target instanceof HTMLButtonElement)){ e.preventDefault(); e.stopImmediatePropagation(); act('finish'); } },{capture:true});
+window.addEventListener('keyup',e=>{ const k=e.key.toLowerCase(); if((k==='j'&&S.hook.crank>0)||(k==='k'&&S.hook.crank<0)) S.hook.crank=0; });
+window.addEventListener('blur',()=>{ S.hook.crank=0; });
+// action bar buttons
+document.querySelectorAll('#hookGrp button[data-act]').forEach(b=>{ const a=b.dataset.act;
+  if(a==='down'||a==='up'){ const sgn=a==='down'?1:-1;
+    b.addEventListener('pointerdown',e=>{ initAudio(); S.hook.crank=sgn; b.setPointerCapture?.(e.pointerId); });
+    const stop=()=>{ if(S.hook.crank===sgn) S.hook.crank=0; }; b.addEventListener('pointerup',stop); b.addEventListener('pointercancel',stop); b.addEventListener('lostpointercapture',stop); }
+  else b.addEventListener('click',()=>act(a==='chainD'?(S.hook.sel?'loop':'chain'):a==='chainP'?(S.hook.sel?'loop':'chain'):a, a==='chainD'?'D':a==='chainP'?'P':undefined)); });
+$('resHook').addEventListener('click',()=>{ if(S.state==='parked') startHookup(); else redoHookup(); });
+
+// Read-only coach: existing action validation and simulation remain authoritative.
+$('hookGuide').addEventListener('click',()=>{ guideEnabled=!guideEnabled; });
+function lessonCue(h,g,next){
+  const cue=(title,key,why,id)=>({title,key,why,id});
+  const side=s=>s==='D'?'driver':'passenger';
+  const num=s=>s==='D'?'1':'2';
+  const btn=s=>s==='D'?'hkChainD':'hkChainP';
+  if(!next) return cue('Hookup checks complete','Press Enter to finish','Review your results, then try another hookup with the guide off.','hkDone');
+  switch(next.k){
+    case 'seated': return cue('Lower the coupler onto the ball','Hold J','Watch the gap close. Keep holding when the coupler first touches the ball.','hkDown');
+    case 'weight': return cue('Transfer the tongue weight','Keep holding J','Contact is not enough. Keep cranking until the truck supports the tongue.','hkDown');
+    case 'latched': return cue('Close the coupler latch','Release J, then press L','The latch closes around the ball.','hkLatch');
+    case 'pinned': return cue('Secure the latch','Press P','The pin keeps the latch from opening.','hkPin');
+    case 'stowed': return g.foot<HK.STOWLIFT
+      ?cue('Raise the jack foot','Hold J','Retract the foot until there is enough clearance to stow the jack.','hkDown')
+      :cue('Stow the jack','Release J, then press T','The foot is clear. Swing the jack into its travel position.','hkStow');
+    case 'chains': {
+      if(h.sel){ const other=h.sel==='D'?'P':'D';
+        return cue('Cross the '+side(h.sel)+'-side chain','Press '+num(other),'You are holding the '+side(h.sel)+'-side chain. Attach it to the opposite loop. Press Esc to put the chain down without attaching it.',btn(other)); }
+      const straight=h.chainD==='D'?'D':h.chainP==='P'?'P':null;
+      if(straight) return cue('Correct the straight chain','Press '+num(straight)+' to unhook','The chain goes to the opposite loop, not the loop on the same side.',btn(straight));
+      const pick=h.chainD==='P'?'P':'D';
+      return cue('Pick up the '+side(pick)+'-side chain','Press '+num(pick),'Then attach it to the opposite loop so the chains cross beneath the tongue.',btn(pick)); }
+    case 'inspected': return cue('Check the receiver pin and clip','Press I','This is the pin at the truck receiver, not the coupler latch pin.','hkInspect');
+    case 'cord': return cue('Connect the light cord','Press C','Connect the trailer lights before asking the driver to test them.','hkCord');
+    case 'lights': return h.lightTimer!==null
+      ?cue('Light check in progress','Wait for the check to finish','Watch the brake lights and both turn signals.',null)
+      :cue('Test the trailer lights','Press B','Ask the driver to run the brakes and both turn signals.','hkLights');
+  }
+  return null;
+}
+let highlightedHook=null, coachHeld=false;
+const coachButton=$('coachAction');
+function stopCoach(){ if(coachHeld){coachHeld=false; if(S.hook.crank>0) S.hook.crank=0;} }
+coachButton.addEventListener('pointerdown',e=>{if(highlightedHook==='hkDown'&&e.button===0){e.preventDefault(); initAudio(); coachHeld=true; S.hook.crank=1; coachButton.setPointerCapture(e.pointerId);}});
+for(const type of ['pointerup','pointercancel','lostpointercapture']) coachButton.addEventListener(type,stopCoach);
+window.addEventListener('blur',stopCoach);
+let coachPointerCrank=false;
+coachButton.addEventListener('pointerdown',()=>{coachPointerCrank=highlightedHook==='hkDown';});
+coachButton.addEventListener('click',e=>{if(e.detail&&coachPointerCrank){coachPointerCrank=false;return;} if(highlightedHook&&highlightedHook!=='hkDown') $(highlightedHook).click();});
+
+function updateHookGuide(h,g,next){
+  const toggle=$('hookGuide'), cue=$('learnCue');
+  toggle.hidden=!keyboardLesson||S.state!=='hookup';
+  const pressed=String(guideEnabled);
+  if(toggle.getAttribute('aria-pressed')!==pressed){toggle.setAttribute('aria-pressed',pressed);toggle.textContent=guideEnabled?'Guide: On':'Guide: Off';}
+  const tip=!toggle.hidden&&guideEnabled?lessonCue(h,g,next):null;
+  cue.hidden=!tip;
+  if(tip){
+    $('stMsg').textContent=tip.title; $('stSub').textContent=tip.why;
+    if(cue.textContent!==tip.key) cue.textContent=tip.key;
+  }
+  const target=tip?.id||null;
+  const menuGuide=$('menuGuide'); menuGuide.hidden=!keyboardLesson;
+  if(menuGuide.getAttribute('aria-pressed')!==pressed){menuGuide.setAttribute('aria-pressed',pressed);menuGuide.textContent=guideEnabled?'Guide: On':'Guide: Off';}
+  document.body.classList.toggle('hook-quiet',keyboardLesson&&!guideEnabled);
+  coachButton.hidden=!target;
+  const label=target?(guideDetails?(target==='hkDown'?'Hold to crank':$(target).textContent.trim()):tip.key):'';
+  if(coachButton.textContent!==label) coachButton.textContent=label;
+  if(target!=='hkDown') stopCoach();
+  if(target!==highlightedHook){
+    if(highlightedHook) $(highlightedHook).classList.remove('learnNext');
+    if(target) $(target).classList.add('learnNext');
+    highlightedHook=target;
+  }
+}
+// side panel checklist and bar state
+function hookHud(){
+  const h=S.hook, on=hookOn(); document.body.classList.toggle('hookup',on); if(!on){ stopCoach(); if(hookPanel) setHookPanel(null); if(!$('learnCue').hidden) updateHookGuide(h,null,null); return; }
+  const g=hookGeom(h), next=STEPS.find(s=>!stepDone(s.k)&&s.req);
+  $('hookList').innerHTML=STEPS.map((s,i)=>{ const ok=stepDone(s.k); return `<li class="${ok?'ok':s===next?'next':''}${s.req?'':' opt'}"><span>${ok?'✓':i+1}</span>${s.t}${s.req?'':' <em>optional</em>'}</li>`; }).join('');
+  $('hookList').style.display=S.easy?'':'none'; $('hookHidden').style.display=S.easy?'none':'';
+  const nDone=STEPS.filter(s=>s.req&&stepDone(s.k)).length, nReq=STEPS.filter(s=>s.req).length;
+  $('hookCount').textContent=`${nDone} of ${nReq} required steps done`;
+  const summary=`Checklist (${nDone}/${nReq})`; if($('checkMenu').textContent!==summary) $('checkMenu').textContent=summary;
+  const title=practiceOnly?'Hookup practice':'Trailer hookup'; if($('hookTitle').textContent!==title) $('hookTitle').textContent=title;
+  $('hookErr').innerHTML=h.log.filter(l=>l.kind==='err').slice(-4).map(l=>`<li>${l.msg}</li>`).join('')||'<li class="none">No mistakes yet.</li>';
+  $('hkJack').textContent=h.stowed?'stowed':g.foot>0.005?`foot ${Math.round(g.foot*100)} cm up`:g.seated?'on ball, foot down':`coupler ${Math.round((HK.SEAT-h.L)*100)} cm above ball`;
+  $('hkLoad').textContent=g.weight?'truck':g.seated?'shared':'jack';
+  const sel=h.sel; for(const [id,s] of [['hkChainD','D'],['hkChainP','P']]){ const b=$(id), hooked=s==='D'?h.chainD:h.chainP;
+    b.textContent=sel?`→ ${s==='D'?'Driver':'Passenger'} loop`:hooked?`${s==='D'?'Driver':'Pass.'} chain ✓`:`${s==='D'?'Driver':'Passenger'} chain`; b.classList.toggle('on',!sel&&!!hooked); b.classList.toggle('sel',!!sel); }
+  for(const [id,v] of [['hkLatch',h.latched],['hkPin',h.pinned],['hkStow',h.stowed],['hkCord',h.cord],['hkInspect',h.inspected],['hkLights',h.lights]]) $(id).classList.toggle('on',!!v);
+  $('hkDown').classList.toggle('held',h.crank>0); $('hkUp').classList.toggle('held',h.crank<0);
+  if(S.state==='hookup'){ $('stLab').textContent='Phase 4 · Hook up the trailer';
+    $('stMsg').textContent=S.easy?(next?next.t+'.':'All steps done. Do your walk-around: press Done.'):'Hook up the trailer, in the right order.';
+    $('stSub').textContent=h.sel?'Now click a loop on the truck (or press 1 = driver side, 2 = passenger side).':
+      (S.easy&&next?{seated:'Hold the jack crank: hold J, or press and hold the J hotspot.',weight:'Keep holding the crank until the truck squats and takes the load.',latched:'Click the latch (L).',pinned:'Click the pin (P).',stowed:'Keep cranking until the foot is well off the ground, then stow the jack (T).',chains:'Pick up a chain and hook it to the loop on the OPPOSITE side (1, 2).',inspected:'Check the receiver pin (I).',cord:'Plug in the cord (C).',lights:'Ask the driver for a light check (B).'}[next.k]:'Click the parts, or use the buttons and keys shown on them.'); }
+  else { $('stLab').textContent='Phase 4 · Done'; $('stMsg').textContent='Hookup finished.'; $('stSub').textContent='See the result card. Redo hookup or start a new setup.'; }
+  updateHookGuide(h,g,next);
+}
+
+// ================= LOOP =================
+function step(dt){
+  syncSignals(); if(S.state==='hookup'){ S.t+=dt; crankStep(dt); }
+  if(started && S.state==='run'){
+    S.t+=dt; recordSignals(); driverStep(dt);
+    const hit=collision()||(spotterHit()?'The truck hit you. Stand on the driver\'s side, clear of the truck\'s path.':null); if(hit){ S.state='crash'; S.tk.v=0; clunk(); blip(140,.4,.4,0,'sawtooth',.4); showResult(hit); }
+    const o=offset();
+    if(driverMode&&o.d<1.0) overshoot=Math.max(overshoot,-o.lon);
+    if(S.state==='run'&&!driverMode){
+      if(o.d<1.5 && S.tk.v<-.45 && S.src.back!=='hand') coach('fast','Too fast this close. Hold <b>Slow</b> (Shift) for the last metre.');
+      if(o.lon<-.12 && o.d<.5) coach('past','Ball is past the socket. Signal <b>Stop</b>, then <b>Pull ahead</b>.');
+      if(S.cmd.stop && Math.abs(S.tk.v)<.01 && o.d>=DRV.parkRange) coach('far','Driver stopped. Too far from the trailer to park.',8);
+      if(HAND.on && S.tk.v<-.05 && !HAND.out?.anyHand) coach('lost','Driver lost sight of your hand and is stopping.',5);
+      if(HAND.on && S.handSlowIgnored && Math.abs(S.tk.v)<.01) coach('slowIdle','<b>Slow</b> keeps a reverse going. Beckon first, then switch to slow.',6);
+      if(HAND.on && o.d<1.5 && S.tk.v<-.45 && S.src.back==='hand') coach('handSlow','Close now. Switch to <b>Slow</b>: arm out, palm facing the ground.',6);
+    }
+  }
+}
+// Renderer-only experiment. All actions and validation stay in the original simulator.
+const threeLab={state:'idle',active:false,rig:null};
+const threeCanvas=$('threeLab');
+function labFail(){
+  threeLab.state='failed';
+  if(isLabAngle(HC.angle)&&hookOn()){
+    setHookAngle('close');
+    toast('Three.js could not load or start. Using the original close-up.',4200);
+  }
+}
+let threeLibrary;
+function getThreeLibrary(){
+  if(threeLibrary)return threeLibrary;
+  threeLibrary=new Promise((resolve,reject)=>{
+    const tag=document.createElement('script');
+    tag.src='https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';
+    tag.crossOrigin='anonymous';
+    const fail=()=>{clearTimeout(timer);tag.remove();reject(new Error('Three.js unavailable'));};
+    const timer=setTimeout(fail,7000);
+    tag.onload=()=>{if(window.THREE?.REVISION!=='160')return fail();clearTimeout(timer);resolve(window.THREE);};
+    tag.onerror=fail;document.head.appendChild(tag);
+  });
+  return threeLibrary;
+}
+let workerRequested=false;
+function loadFieldWorker(){
+  if(workerRequested)return;
+  workerRequested=true;
+  getThreeLibrary().then(T=>{fieldWorker=makeWorker(T);}).catch(()=>{});
+}
+function loadThreeLab(){
+  if(threeLab.state==='ready'||threeLab.state==='loading')return;
+  if(threeLab.state==='failed'){labFail();return;}
+  threeLab.state='loading';
+  getThreeLibrary().then(T=>{if(threeLab.state==='loading'){threeLab.rig=makeThreeRig(T);threeLab.state='ready';}}).catch(labFail);
+}
+threeCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();labFail();});
+function makeThreeRig(T){
+  if(!T||T.REVISION!=='160') throw new Error('Unexpected Three.js version');
+  const renderer=new T.WebGLRenderer({canvas:threeCanvas,antialias:true});
+  renderer.setClearColor(0x121e2c); renderer.setPixelRatio(Math.min(1.5,devicePixelRatio||1));
+  renderer.outputColorSpace=T.SRGBColorSpace;
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(42,1,.04,24); camera.up.set(0,0,1);
+  const mat=(color,metalness=.1,roughness=.45)=>new T.MeshStandardMaterial({color,metalness,roughness});
+  const steel=mat(0x7d9bb2,.55,.31), chrome=mat(0xdbe8f0,.65,.25), dark=mat(0x293f54), orange=mat(0xf6a83e), teal=mat(0x35d7b6), blue=mat(0x77adff), rubber=mat(0x202c38), lamp=mat(0x842831);
+  const group=(parent)=>{const g=new T.Group();parent.add(g);return g;};
+  function mesh(parent,geo,m,x=0,y=0,z=0){const o=new T.Mesh(geo,m);o.position.set(x,y,z);parent.add(o);return o;}
+  const box=(g,m,x,y,z,a,b,c)=>mesh(g,new T.BoxGeometry(a,b,c),m,x,y,z);
+  function cyl(g,m,x,y,z,r,h){const o=mesh(g,new T.CylinderGeometry(r,r,h,28),m,x,y,z);o.rotation.x=Math.PI/2;return o;}
+  function rod(g,m,a,b,r){const v=new T.Vector3(...a),d=new T.Vector3(...b).sub(v);const o=mesh(g,new T.CylinderGeometry(r,r,d.length(),16),m);o.position.copy(v.addScaledVector(d,.5));o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());return o;}
+  scene.add(new T.HemisphereLight(0xd9edff,0x8292a5,2.1));
+  const key=new T.DirectionalLight(0xffe6c6,3.2);key.position.set(1,2,4);scene.add(key);
+  const fill=new T.DirectionalLight(0x8bc5ff,1.8);fill.position.set(-2,-2,2);scene.add(fill);
+  box(scene,mat(0x203146),0,0,-.038,10,10,.06);
+  const grid=new T.GridHelper(10,40,0x42627c,0x30475d);grid.rotation.x=Math.PI/2;scene.add(grid);
+  const truck=group(scene), tongue=group(scene), jack=group(tongue), foot=group(scene);
+  // Visual body only. Original hitch ball, pin, socket and loop coordinates stay fixed.
+  const paint=new T.MeshPhysicalMaterial({color:0x416478,metalness:.27,roughness:.36,clearcoat:.65,clearcoatRoughness:.29});
+  const glass=mat(0x183143,.36,.19), trim=mat(0x1d242a,0,.76), tire=mat(0x14191e,0,.91), lens=mat(0xa61b28,.12,.27), white=mat(0xd8e6e9,.15,.25), alloy=mat(0xaab7c0,.55,.31);
+  function panel(m,x,y,z,a,b,c,r=.06){
+    const v=Math.min(r,a*.18,b*.18,c*.28), u=a/2-v, h=b/2-v;
+    const sh=new T.Shape();sh.moveTo(-u,-h);sh.lineTo(u,-h);sh.lineTo(u,h);sh.lineTo(-u,h);sh.closePath();
+    const geo=new T.ExtrudeGeometry(sh,{depth:c-2*v,bevelEnabled:true,bevelSize:v,bevelThickness:v,bevelSegments:3});geo.translate(0,0,-(c-2*v)/2);return mesh(truck,geo,m,x,y,z);
+  }
+  panel(trim,.84,0,.59,.31,1.98,.20,.09);panel(alloy,.71,0,.58,.12,1.92,.14,.04);
+  panel(trim,.69,0,.68,.17,1.52,.045,.02);
+  panel(dark,.57,0,.49,.39,.20,.16,.035);panel(steel,.27,0,.49,.54,.11,.08,.018);
+  panel(trim,2.95,0,.53,4.27,1.46,.21,.08);
+  panel(paint,1.60,0,.89,1.92,1.86,.19,.09);panel(trim,1.62,0,.99,1.69,1.60,.045,.03);
+  panel(paint,.80,0,1.15,.18,1.66,.47,.055);panel(mat(0x2d4d62),.70,0,1.15,.026,1.49,.33,.035);
+  panel(trim,.674,0,1.29,.032,.24,.055,.012);panel(alloy,.655,0,.96,.024,.30,.12,.012);
+  panel(paint,3.38,0,1.02,1.83,1.91,.54,.12);panel(glass,3.37,0,1.52,1.65,1.70,.57,.13);panel(paint,3.36,0,1.84,1.64,1.77,.15,.07);
+  panel(paint,4.78,0,1.03,1.30,1.90,.43,.12);panel(trim,5.40,0,.68,.21,1.91,.24,.06);panel(trim,5.43,0,1.03,.12,1.40,.26,.04);
+  const tireGeo=new T.CylinderGeometry(.421,.421,.265,40), edgeGeo=new T.TorusGeometry(.367,.055,12,40), rimGeo=new T.CylinderGeometry(.242,.242,.032,32), insetGeo=new T.CylinderGeometry(.181,.181,.036,32), hubGeo=new T.CylinderGeometry(.074,.074,.05,20);
+  for(const sign of [-1,1]){
+    const y=sign*.89;
+    panel(paint,1.65,y,1.16,1.92,.23,.47,.075);panel(trim,1.65,y,1.40,1.87,.22,.05,.024);
+    panel(lens,.735,y,1.15,.14,.22,.39,.04);panel(white,.653,y,1.08,.026,.13,.064,.012);
+    panel(white,5.45,sign*.85,1.07,.08,.23,.12,.028);panel(paint,3.40,sign*.86,1.54,.09,.07,.54,.025);
+    panel(trim,4.02,sign*1.04,1.49,.23,.22,.13,.035);panel(alloy,3.14,sign*.965,1.23,.18,.034,.045,.012);
+    for(const x of [1.50,4.62]){
+      const wheel=group(truck);wheel.position.set(x,sign*.91,.425);mesh(wheel,tireGeo,tire);
+      for(const d of [-.109,.109])mesh(wheel,edgeGeo,tire,0,d,0).rotation.x=Math.PI/2;
+      mesh(wheel,rimGeo,alloy,0,sign*.146,0);mesh(wheel,insetGeo,trim,0,sign*.163,0);mesh(wheel,hubGeo,alloy,0,sign*.184,0);
+      for(let j=0;j<6;j++){const a=j*Math.PI/3;box(wheel,alloy,.132*Math.cos(a),sign*.185,.132*Math.sin(a),.143,.035,.035).rotation.y=-a;}
+    }
+  }
+  cyl(truck,chrome,0,0,.52,.039,.12);mesh(truck,new T.SphereGeometry(.067,36,24),chrome,0,0,.604);
+  for(const y of [-.30,.30]){const loop=mesh(truck,new T.TorusGeometry(.049,.011,12,30),chrome,.39,y,.49);loop.scale.x=1.35;}
+  box(truck,rubber,.46,-.49,.62,.12,.12,.11);
+  const pin=cyl(truck,orange,.54,0,.50,.017,.24);pin.rotation.x=0;
+  // Cutaway-style open socket: the ball remains visible while seating.
+  const cup=mesh(tongue,new T.SphereGeometry(.082,36,18,0,Math.PI*2,0,Math.PI*.50),steel,0,0,.705);cup.rotation.x=Math.PI/2;
+  const cutMat=new T.MeshStandardMaterial({color:0x87c9de,metalness:.10,roughness:.35,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide});
+  box(tongue,steel,-.18,0,.69,.30,.15,.12);
+  for(const y of [-.38,.38]) rod(tongue,dark,[-.20,0,.64],[-1.10,y,.63],.044);
+  const latch=group(tongue);latch.position.set(-.13,0,.77);box(latch,orange,.08,0,.018,.20,.062,.032);
+  const lockPin=cyl(tongue,teal,-.115,0,.78,.014,.19);lockPin.rotation.x=0;
+  jack.position.set(-.42,.24,.68);cyl(jack,steel,0,0,-.07,.043,.33);cyl(jack,orange,0,0,.09,.055,.04);
+  const crank=group(jack);crank.position.z=.12;rod(crank,chrome,[0,0,0],[.15,0,0],.014);cyl(crank,orange,.15,0,.018,.024,.064);
+  const shaft=cyl(foot,chrome,-.42,.24,.27,.026,1);cyl(foot,steel,-.42,.24,.025,.085,.035);
+  const lights=[-.37,.37].map(y=>box(tongue,lamp,-1.13,y,.64,.04,.16,.08));lights.forEach(o=>o.material=lamp.clone());
+  const linkGeo=new T.TorusGeometry(.030,.007,8,18);const chains=[blue,orange].map(m=>Array.from({length:18},()=>mesh(scene,linkGeo,m)));
+  const cord=Array.from({length:17},()=>mesh(scene,new T.SphereGeometry(.012,10,8),rubber));
+  const mark=mesh(scene,new T.TorusGeometry(.095,.006,8,40),teal);mark.visible=false;
+  const aim=new T.Vector3(), tangent=new T.Vector3(), up=new T.Vector3(1,0,0);
+  let ww=0,hh=0;
+  function path(items,a,b,sag,links){
+    for(let i=0;i<items.length;i++){const u=i/(items.length-1),o=items[i];o.position.set(lerp(a[0],b[0],u),lerp(a[1],b[1],u),Math.max(.05,lerp(a[2],b[2],u)-4*sag*u*(1-u)));
+      if(links){tangent.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]-4*sag*(1-2*u)).normalize();o.quaternion.setFromUnitVectors(up,tangent);o.rotateX(i%2?Math.PI/2:0);}}
+  }
+  return {draw(){
+    const h=S.hook,g=hookGeom(h);truck.position.z=g.tz;tongue.position.z=-g.d; cup.material=$('cutaway').checked?cutMat:steel;
+    latch.rotation.y=h.latched?0:-1.12;lockPin.visible=h.pinned;pin.material=h.inspected?teal:orange;
+    jack.rotation.y=h.stowed?Math.PI/2:0;crank.rotation.z=h.crankPh;
+    foot.visible=!h.stowed;foot.position.z=g.foot;const len=Math.max(.035,.46-g.d-g.foot);shaft.position.z=.035+len/2;shaft.scale.y=len;
+    const ends=[h.chainD,h.chainP];for(let i=0;i<2;i++){
+      const side=i===0?'D':'P', y=i===0?-.15:.15, dest=ends[i], held=h.sel===side;
+      path(chains[i],[-.47,y,.58-g.d],dest?[.39,dest==='D'?-.30:.30,.49+g.tz]:held?[-.03,y*2,.77]:[-.20,y*2,.29-g.d],dest?.19:.09,true);
+    }
+    path(cord,[-.61,-.19,.67-g.d],h.cord?[.46,-.49,.62+g.tz]:[-.12,-.36,.53-g.d],.035,false);
+    const t=performance.now()/1000-h.lightT;lights.forEach((o,i)=>{const lit=h.lightTimer!==null&&h.cord&&(t<1.2||((t<2.4?i===0:i===1)&&(t*3)%1<.55));o.material.emissive.setHex(lit?0xff331c:0x000000);o.material.emissiveIntensity=lit?1.8:0;});
+    const target=highlightedHook; mark.visible=keyboardLesson&&guideEnabled&&['hkDown','hkLatch','hkPin','hkStow','hkInspect','hkCord'].includes(target);
+    const points={hkDown:[-.42,.24,.86-g.d],hkLatch:[-.09,0,.84-g.d],hkPin:[-.115,0,.81-g.d],hkStow:[-.42,.24,.67-g.d],hkInspect:[.54,0,.54+g.tz],hkCord:[.46,-.49,.65+g.tz]};
+    if(mark.visible){mark.position.set(...points[target]);}
+    const width=innerWidth,height=innerHeight;
+    if(width!==ww||height!==hh){ww=width;hh=height;renderer.setSize(width,height,false);camera.aspect=width/height;}
+    const wide=HC.angle==='labWide', portrait=Math.max(1,.95/camera.aspect);
+    const az=(wide?2.16:1.88)+HC.az, el=clamp(.42+HC.el,.08,1.43), radius=clamp((wide?6.6:2.55)*HC.zoom*portrait,1.30,14);
+    aim.set(wide?1.90:-.10,0,wide?.72:.58);camera.position.set(aim.x+radius*Math.cos(az)*Math.cos(el),aim.y+radius*Math.sin(az)*Math.cos(el),aim.z+radius*Math.sin(el));camera.lookAt(aim);
+    camera.updateProjectionMatrix();camera.projectionMatrix.elements[8]=-(view3Centre()/width*2-1);camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    if(mark.visible) mark.quaternion.copy(camera.quaternion);
+    renderer.render(scene,camera);
+  }};
+}
+function renderThreeLab(dt){
+  let active=hookOn()&&V3.on&&isLabAngle(HC.angle)&&threeLab.state==='ready';
+  if(active){try{threeLab.rig.draw();}catch(e){labFail();active=false;}}
+  if(threeLab.active!==active){threeLab.active=active;threeCanvas.hidden=!active;$('g3').style.display=active?'none':V3.on?'block':'none';}
+  return active;
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000); last=now;
+  trackHands(); stepReplay();
+  step(dt); audioStep(); updateCam(dt);
+  if(renderThreeLab(dt)){ screenT(); cx.clearRect(0,0,W,H); }
+  else if(V3.on&&render3d(dt)) overlay3d();
+  else { if(V3.on) setView('top',true); updateArms(dt,now/1000); drawScene(); drawGuide(); drawMarkers(); drawLabels(); }
+  if(threeLab.active) HS=[]; else drawHotspots(); if(!hookOn()&&!driveActive()) drawHitch(); drawCamPanel(); hud(); hookHud(); driveDisplay();
+  requestAnimationFrame(frame);
+}
+setEasy(S.easy,true);
+setView((()=>{ try{ return localStorage.getItem('hitchView')||'top'; }catch(e){ return 'top'; } })(),true);
+// test hooks: drive the sim headlessly, or replay a Wave Lab recording through the beckon engine
+window.__hitch={fieldModel:()=>fieldWorker.source,hook:()=>S.hook,act,startHookup,hookGeom,STEPS,stepDone,hotspots,V3,setView,render3d,spotterPose,ARMS,CHAR,S,setEasy,MOD,PROPS,orderBoxes,step,offset,collision,newSetup,restart,ballPos,TK,TR,DRV,HAND,handFrame,setStarted:v=>started=v,
+  replay:rec=>{ BeckonEngine.setAR(rec.ar||16/9); HAND.E=BeckonEngine.newEngine(); HAND.out=null; HAND.replay={rec,i:0,w0:performance.now()/1000}; }};
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
