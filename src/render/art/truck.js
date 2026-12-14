@@ -4,7 +4,7 @@
 // The hitch ball, safety loops and 7-pin socket sit exactly where the sim puts them
 // (TK.ball, LOOP, SOCKET in sim/constants.js), so chains, cord and hotspots line up.
 import * as THREE from 'three';
-import { mat, ownMat, PAL, rbox, tube, profile, arc, wheel, shadows } from './kit.js';
+import { mat, ownMat, PAL, rbox, tube, profile, arc, wheel, shadows, plate, sidePlate, circle, hex, wire } from './kit.js';
 import { TK, LOOP, SOCKET } from '../../sim/constants.js';
 
 const WB = TK.L, R = 0.40;             // wheelbase, tire radius
@@ -13,7 +13,7 @@ const BODY_W = 1.98, HW = BODY_W / 2;  // body width
 export function makeTruck({ paint = PAL.paint } = {}) {
   const root = new THREE.Group(); root.name = 'truck';
   const P = mat(paint, { rough: 0.42, metal: 0.15 }), PD = mat(PAL.paintDark, { rough: 0.5, metal: 0.1 });
-  const T = mat(PAL.trim, { rough: 0.7 }), CH = mat(PAL.chrome, { rough: 0.3, metal: 0.8 }), ST = mat(PAL.steel, { rough: 0.5, metal: 0.4 });
+  const T = mat(PAL.trim, { rough: 0.7 }), CH = mat(PAL.chrome, { rough: 0.3, metal: 0.8 });
   const glassMat = ownMat('#5d7d90', { rough: 0.06, metal: 0.2, opacity: 0.45, side: THREE.DoubleSide });
 
   // ---- underbody and frame ----
@@ -87,19 +87,47 @@ export function makeTruck({ paint = PAL.paint } = {}) {
   }
   for (const [x, s] of [[-0.62, 1], [WB + 0.55, 1], [-0.62, -1], [WB + 0.55, -1]]) root.add(rbox(x - 0.03, x + 0.03, 0.22, 0.5, s * 0.72, s * 0.9, T, 0.01)); // mud flaps
 
-  // ---- hitch: receiver, drop shank, ball; loops; 7-pin socket (sim positions) ----
-  const bx = -TK.ball;
-  root.add(rbox(-1.33, -0.9, 0.42, 0.52, -0.05, 0.05, T, 0.01));                                         // receiver tube
-  root.add(rbox(bx - 0.02, -1.3, 0.44, 0.5, -0.035, 0.035, ST, 0.008));                                   // shank
-  root.add(rbox(bx - 0.06, bx + 0.06, 0.5, 0.53, -0.05, 0.05, ST, 0.01));                                 // ball mount
-  root.add(tube([bx, 0.53, 0], [bx, 0.55, 0], 0.022, CH));
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 20, 14), CH); ball.position.set(bx, 0.57, 0); ball.castShadow = true; root.add(ball);
-  root.add(tube([-1.4, 0.47, -0.07], [-1.4, 0.47, 0.07], 0.007, mat(PAL.red)));                          // receiver pin
-  for (const k of ['D', 'P']) {
-    const [x, y, z] = LOOP[k], loop = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 8, 18), CH);
-    loop.position.set(x, z, y); loop.rotation.y = Math.PI / 2; root.add(loop);
+  // ---- hitch (Class IV, 2" receiver): crossmember, receiver, chain loops, pin and clip, drop ball mount,
+  // 2-5/16" ball; 7-way RV socket in the bumper. Ball, loops and socket sit where the sim puts them.
+  const BLK = mat('#1b1e22', { rough: 0.55, metal: 0.25 }), ZN = mat('#bfc5cb', { rough: 0.32, metal: 0.8 });
+  const bx = -TK.ball, RY = 0.47;                                                                          // ball x, receiver centre height
+  root.add(rbox(-1.23, -1.15, 0.43, 0.51, -0.56, 0.56, BLK, 0.01));                                       // crossmember
+  for (const s of [-1, 1]) root.add(rbox(-1.23, -0.85, 0.40, 0.56, s * 0.45, s * 0.47, BLK, 0.006));     // side brackets to the frame
+  root.add(rbox(-1.30, -1.15, RY - 0.032, RY + 0.032, -0.032, 0.032, BLK, 0.006));                        // receiver tube
+  root.add(rbox(-1.305, -1.27, RY - 0.037, RY + 0.037, -0.037, 0.037, BLK, 0.006));                       // mouth collar
+  for (const s of [-1, 1]) {                                                                               // safety chain loops (plates with a hole)
+    const [lx, ly, lz] = LOOP[s < 0 ? 'D' : 'P'];
+    const out = [[-1.30, 0.452], [-1.30, lz - 0.01], [lx - 0.03, lz - 0.026], [lx + 0.02, lz - 0.026], [-1.20, lz + 0.006], [-1.20, 0.452]];
+    root.add(sidePlate(out, ly - 0.004, ly + 0.004, BLK, [circle(lx, lz, 0.011, 14)]));
   }
-  { const [x, y, z] = SOCKET; root.add(tube([x + 0.06, z, y], [x - 0.02, z, y], 0.032, T)); root.add(rbox(x - 0.03, x - 0.01, z - 0.035, z + 0.035, y - 0.035, y + 0.035, mat(PAL.steelDark), 0.01)); }
+  // hitch pin (5/8") with its bent handle on the driver side, R-clip on the passenger side
+  const px = -1.215;
+  root.add(tube([px, RY, -0.052], [px, RY, 0.058], 0.008, ZN));
+  root.add(wire([[px, RY, -0.052], [px, RY - 0.004, -0.06], [px, RY - 0.02, -0.062], [px, RY - 0.07, -0.062]], 0.008, ZN, 12));
+  root.add(wire([[px - 0.02, RY + 0.001, 0.063], [px + 0.025, RY + 0.001, 0.063], [px + 0.038, RY - 0.012, 0.065], [px + 0.025, RY - 0.03, 0.066], [px - 0.01, RY - 0.03, 0.066], [px - 0.032, RY - 0.012, 0.064], [px - 0.026, RY, 0.063]], 0.0024, ZN, 40));
+  // drop ball mount: 2" shank, riser, rounded platform
+  root.add(rbox(-1.39, -1.30, RY - 0.0254, RY + 0.0254, -0.0254, 0.0254, ZN, 0.004));
+  root.add(rbox(-1.415, -1.385, RY - 0.03, 0.53, -0.0375, 0.0375, ZN, 0.006));
+  const pl = [[-1.40, -0.0375]];
+  for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 - i / 12 * Math.PI; pl.push([bx + Math.cos(a) * 0.0375, Math.sin(a) * 0.0375]); }
+  pl.push([-1.40, 0.0375]);
+  root.add(plate(pl, 0.506, 0.53, ZN, [], 0.003));
+  // 2-5/16" ball: hex base, neck, ball; shank and nut under the platform
+  const base = hex(0.04, 0.013, CH); base.position.set(bx, 0.5365, 0); root.add(base);
+  root.add(tube([bx, 0.543, 0], [bx, 0.553, 0], 0.0185, CH, 20));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0294, 28, 18), mat('#e4e8eb', { rough: 0.12, metal: 0.95 })); ball.position.set(bx, 0.57, 0); ball.castShadow = true; root.add(ball);
+  root.add(tube([bx, 0.47, 0], [bx, 0.506, 0], 0.0127, ZN));
+  const nut = hex(0.024, 0.02, ZN); nut.position.set(bx, 0.492, 0); root.add(nut);
+  // 7-way RV socket in the bumper face, with its spring lid
+  const [sx, sy, sz] = SOCKET;
+  root.add(rbox(sx + 0.026, sx + 0.03, sz - 0.04, sz + 0.04, sy - 0.04, sy + 0.04, BLK, 0.006));          // flange
+  root.add(tube([sx + 0.028, sz, sy], [sx + 0.004, sz, sy], 0.033, BLK, 24));                               // housing
+  root.add(tube([sx + 0.004, sz, sy], [sx + 0.002, sz, sy], 0.026, mat('#0c0d0f'), 20));                    // contacts
+  const lid = new THREE.Group(); lid.position.set(sx + 0.004, sz + 0.036, sy); root.add(lid);
+  lid.add(tube([-0.002, -0.036, 0], [-0.011, -0.036, 0], 0.035, BLK, 24));
+  lid.add(rbox(-0.012, -0.004, -0.082, -0.07, -0.01, 0.01, BLK, 0.003));                                   // thumb tab
+  lid.add(tube([0, 0, -0.02], [0, 0, 0.02], 0.004, ZN));                                                    // hinge pin
+  let lidA = 0;
 
   // ---- fender flares: dark arches around each wheel ----
   for (const x of [0, WB]) for (const sd of [-1, 1]) {
@@ -161,7 +189,8 @@ export function makeTruck({ paint = PAL.paint } = {}) {
   const seatHip = new THREE.Vector3(2.1, 0.86, -0.45);
 
   let roll = 0;
-  function update(dt, { speed = 0, steer: st = 0, inCab = false, dyn = {} } = {}) {
+  function update(dt, { speed = 0, steer: st = 0, inCab = false, dyn = {}, socketOpen = false } = {}) {
+    lidA += ((socketOpen ? -1.95 : 0) - lidA) * Math.min(1, dt * 10); lid.rotation.z = lidA;
     roll += speed * dt / R;
     for (const w of spin) w.rotation.z = -roll * (w.rotation.y ? -1 : 1);
     for (const p of steer) p.rotation.y = -st;

@@ -107,14 +107,14 @@ function stepDone(k,h=S.hook){ const g=hookGeom(h);
 function hotspots(){
   const h=S.hook, g=hookGeom(h), d=g.d, jy=0.34, L=[], tr=(x,y,z)=>{ const w=toWorld([S.tr.x,S.tr.y],S.tr.ph,x,y); return [w[0],w[1],z]; };
   const tk=(p)=>{ const w=toWorld([S.tk.x,S.tk.y],S.tk.th,p[0],p[1]); return [w[0],w[1],p[2]+g.tz]; };
-  if(!h.stowed) L.push({id:'crank',p:tr(-0.5,jy+0.14,1.0-d),lab:'Jack crank (hold, or hold J)',ico:'J',hold:true});
-  L.push({id:'latch',p:tr(-0.15,0,0.86-d),lab:h.latched?'Open latch':'Close latch (L)',ico:'L',done:h.latched});
-  L.push({id:'pin',p:tr(-0.2,0.12,0.72-d),lab:h.pinned?'Pull pin':'Insert pin (P)',ico:'P',done:h.pinned});
-  L.push({id:'stow',p:tr(-0.52,jy,0.6-d),lab:h.stowed?'Swing jack down':'Stow jack (T)',ico:'T',done:h.stowed});
-  for(const s of ['D','P']){ const hooked=s==='D'?h.chainD:h.chainP; L.push({id:'chain',arg:s,p:tr(-0.4,(s==='D'?-1:1)*0.22,0.56-d),lab:hooked?`Unhook ${s==='D'?'driver':'passenger'}-side chain`:`${s==='D'?'Driver':'Passenger'}-side chain (${s==='D'?1:2})`,ico:s==='D'?'1':'2',sel:h.sel===s,done:!!hooked}); }
+  if(!h.stowed) L.push({id:'crank',p:tr(-0.5,jy+0.115,0.93-d),lab:'Jack crank (hold, or hold J)',ico:'J',hold:true});
+  L.push({id:'latch',p:tr(-0.15,0,0.77-d),lab:h.latched?'Open latch':'Close latch (L)',ico:'L',done:h.latched});
+  L.push({id:'pin',p:tr(h.pinned?-0.07:-0.16,-0.085,(h.pinned?0.72:0.55)-d),lab:h.pinned?'Pull pin':'Insert pin (P)',ico:'P',done:h.pinned});
+  L.push({id:'stow',p:tr(-0.5,jy,0.62-d),lab:h.stowed?'Swing jack down':'Stow jack (T)',ico:'T',done:h.stowed});
+  for(const s of ['D','P']){ const hooked=s==='D'?h.chainD:h.chainP; L.push({id:'chain',arg:s,p:tr(-0.58,(s==='D'?-1:1)*0.36,0.36-d),lab:hooked?`Unhook ${s==='D'?'driver':'passenger'}-side chain`:`${s==='D'?'Driver':'Passenger'}-side chain (${s==='D'?1:2})`,ico:s==='D'?'1':'2',sel:h.sel===s,done:!!hooked}); }
   if(h.sel) for(const s of ['D','P']) L.push({id:'loop',arg:s,p:tk(LOOP[s]),lab:`${s==='D'?'Driver':'Passenger'}-side loop (${s==='D'?1:2})`,ico:s==='D'?'1':'2',target:true});
-  L.push({id:'cord',p:h.cord?tk(SOCKET):tr(-0.78,-0.3,0.66-d),lab:h.cord?'Unplug cord':'Light cord (C)',ico:'C',done:h.cord});
-  L.push({id:'inspect',p:tk([-1.45,0,0.47]),lab:'Receiver pin (I)',ico:'I',done:h.inspected});
+  L.push({id:'cord',p:h.cord?tk(SOCKET):tr(-0.9,-0.585,0.56-d),lab:h.cord?'Unplug cord':'Light cord (C)',ico:'C',done:h.cord});
+  L.push({id:'inspect',p:tk([-1.215,-0.062,0.43]),lab:'Receiver pin (I)',ico:'I',done:h.inspected});
   return L;
 }
 // First-person hookup rig. The keyboard and existing buttons still own input.
