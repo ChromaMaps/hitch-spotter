@@ -2,7 +2,7 @@
 
 Training simulator for field crews: spot a truck back to a trailer, drive it yourself from the cab, then hook the trailer up in the right order.
 
-**Open it:** https://pictomaps.github.io/hitch-spotter/ · offline copy: https://pictomaps.github.io/hitch-spotter/hitch-spotter-offline.html
+**Open it:** https://chromamaps.github.io/hitch-spotter/ · offline copy: https://chromamaps.github.io/hitch-spotter/hitch-spotter-offline.html
 
 - **Spotter mode:** signal the driver with webcam hand signals (beckon, slow, stop) or the keyboard. The driver reacts 0.5 s later.
 - **Drive & hook up:** back the pickup to the trailer from the driver's seat with live mirrors, a rear camera on the dash, and an AI spotter in the left mirror. Optional webcam head tracking lets you look around the cab.
@@ -63,4 +63,4 @@ Every push to `main` runs lint, the sim import check and the Playwright tests, t
 
 ## Credits
 
-Truck, trailer and crew models, mirror and head-tracking code from [Slope Walk](https://github.com/PictoMaps/slope-walk). Hand and face tracking by [MediaPipe](https://developers.google.com/mediapipe). 3D by [three.js](https://threejs.org).
+Truck, trailer and crew models, mirror and head-tracking code from [Slope Walk](https://github.com/ChromaMaps/slopewalk). Hand and face tracking by [MediaPipe](https://developers.google.com/mediapipe). 3D by [three.js](https://threejs.org).
