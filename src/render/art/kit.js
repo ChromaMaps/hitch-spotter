@@ -28,6 +28,7 @@ export const PAL = {
 
 /** Rounded box from its min/max corners. */
 export function rbox(x0, x1, y0, y1, z0, z1, material, r = 0.03, seg = 2) {
+  if (x0 > x1) [x0, x1] = [x1, x0]; if (y0 > y1) [y0, y1] = [y1, y0]; if (z0 > z1) [z0, z1] = [z1, z0];   // mirrored parts pass corners in either order
   const w = x1 - x0, h = y1 - y0, d = z1 - z0;
   const g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
   const m = new THREE.Mesh(g, material);

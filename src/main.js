@@ -1,4 +1,8 @@
+import '@fontsource/barlow-semi-condensed/500.css';
+import '@fontsource/barlow-semi-condensed/600.css';
+import '@fontsource/barlow-semi-condensed/700.css';
 import './ui/styles.css';
+import { barSync } from './ui/bar.js';
 import { audioStep, blip, clunk } from './audio.js';
 import { on } from './sim/events.js';
 import { R } from './render/bridge.js';
@@ -57,7 +61,7 @@ function frame(now){
   if(R.world){ updateArms(dt,now/1000); R.world.render(dt); screenT(); R.world.overlay(cx,W,H); }
   else if(V3.on&&render3d(dt)) overlay3d();
   else { if(V3.on) setView('top',true); updateArms(dt,now/1000); drawScene(); drawGuide(); drawMarkers(); drawLabels(); }
-  drawHotspots(); if(!hookOn()&&!driveActive()) drawHitch(); drawCamPanel(); hud(); hookHud(); driveDisplay();
+  drawHotspots(); if(!hookOn()&&!driveActive()) drawHitch(); drawCamPanel(); hud(); hookHud(); driveDisplay(); barSync();
   requestAnimationFrame(frame);
 }
 

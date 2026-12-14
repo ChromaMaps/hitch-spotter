@@ -30,7 +30,7 @@ function restart(){
 }
 
 function setEasy(v,quiet){ S.easy=!!v; try{ localStorage.setItem('hitchEasy',S.easy?'1':'0'); }catch(e){}
-  $('easyBtn').classList.toggle('on',S.easy); $('easyBtn').textContent=S.easy?'Easy ✓':'Easy';
+  $('easyBtn').classList.toggle('on',S.easy); $('easyBtn').setAttribute('aria-pressed',String(S.easy));
   document.querySelectorAll('#start input[name=mode]').forEach(r=>r.checked=(r.value==='easy')===S.easy);
   newSetup(); if(!quiet) toast(S.easy?'<b>Easy mode</b>: truck starts lined up straight. Just bring it back and stop.':'<b>Normal mode</b>: random offset and angle. Steer with ← →.',2600); }
 function unpark(){ if(S.state!=='parked') return; S.state='run'; S.result=null; S.stopHeld=0; $('result').style.display='none'; S.attempt++; }

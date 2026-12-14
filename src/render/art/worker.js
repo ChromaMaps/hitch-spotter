@@ -33,19 +33,27 @@ export function makeWorker({ hat = PAL.yellow, vest = PAL.vest, seated = false }
   const root = new THREE.Group(); root.name = 'worker';
   const C = mat(PAL.coverall, { rough: 0.85 }), VE = mat(vest, { rough: 0.7 }), RF = mat(PAL.reflect, { rough: 0.3, metal: 0.2 });
   const SK = mat(PAL.skin, { rough: 0.8 }), G = mat(PAL.glove, { rough: 0.75 }), B = mat(PAL.boot, { rough: 0.8 }), HAT = mat(hat, { rough: 0.35 });
-  // ---- torso and head ----
-  root.add(rbox(-0.12, 0.12, 0.86, 1.04, -0.17, 0.17, C, 0.07));                     // pelvis
-  root.add(rbox(-0.13, 0.13, 1.0, 1.5, -0.2, 0.2, C, 0.09));                         // chest
-  root.add(rbox(-0.145, 0.145, 1.08, 1.47, -0.212, 0.212, VE, 0.08));                // vest
-  for (const y of [1.18, 1.32]) root.add(rbox(-0.149, 0.149, y, y + 0.035, -0.216, 0.216, RF, 0.015));   // reflective bands
-  for (const z of [-0.1, 0.1]) root.add(rbox(0.143, 0.152, 1.1, 1.47, z - 0.022, z + 0.022, RF, 0.008));  // front straps
-  root.add(rbox(-0.06, 0.06, 1.47, 1.56, -0.06, 0.06, SK, 0.04));                     // neck
+  // ---- torso: one lathe-turned body, oval in plan (narrow front to back), so there are no seams ----
+  const lathe = (pts, m, depth = 0.62, seg = 28) => {
+    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+    const mesh = new THREE.Mesh(g, m); mesh.scale.set(depth, 1, 1); root.add(mesh); return mesh;
+  };
+  lathe([[0.001, 0.84], [0.15, 0.85], [0.172, 0.92], [0.168, 1.0], [0.162, 1.06], [0.178, 1.18], [0.198, 1.32], [0.2, 1.4], [0.17, 1.47], [0.1, 1.51], [0.055, 1.53], [0.001, 1.53]], C);
+  lathe([[0.183, 1.07], [0.19, 1.12], [0.208, 1.26], [0.212, 1.38], [0.2, 1.45], [0.165, 1.49]], VE);            // vest
+  for (const y of [1.17, 1.31]) lathe([[0.2 + (y - 1.17) * 0.09, y], [0.204 + (y - 1.17) * 0.09, y + 0.004], [0.204 + (y - 1.17) * 0.09, y + 0.03], [0.2 + (y - 1.17) * 0.09, y + 0.034]], RF);   // reflective bands, flush
+  for (const z of [-0.085, 0.085]) root.add(rbox(0.122, 0.134, 1.1, 1.46, z - 0.018, z + 0.018, RF, 0.006));                 // front straps
+  lathe([[0.171, 0.985], [0.176, 0.99], [0.176, 1.025], [0.171, 1.03]], mat('#22262b', { rough: 0.6 }));                    // belt
+  root.add(rbox(0.1, 0.118, 0.982, 1.032, -0.035, 0.035, mat('#9aa3ab', { rough: 0.3, metal: 0.6 }), 0.008));               // buckle
+  for (const z of [-0.205, 0.205]) { const sh = new THREE.Mesh(new THREE.SphereGeometry(0.066, 16, 12), C); sh.position.set(0, 1.43, z); root.add(sh); }  // shoulders
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.1, 14), SK)).position.set(0, 1.55, 0);               // neck
   const head = new THREE.Group(); head.position.set(0, 1.56, 0); root.add(head);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 14), SK); skull.position.y = 0.1; skull.scale.set(1, 1.08, 0.95); head.add(skull);
-  head.add(rbox(0.07, 0.11, 0.1, 0.135, -0.07, 0.07, mat('#20252b', { rough: 0.2, metal: 0.3 }), 0.012));   // safety glasses
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.122, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), HAT); dome.position.y = 0.155; head.add(dome);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 24), HAT); brim.position.set(0.02, 0.158, 0); brim.scale.set(1.12, 1, 0.96); head.add(brim);
-  head.add(rbox(-0.012, 0.012, 0.2, 0.285, -0.11, 0.11, HAT, 0.01));                 // hat ridge
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.102, 24, 16), SK); skull.position.y = 0.105; skull.scale.set(1.02, 1.1, 0.92); head.add(skull);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.106, 24, 12, -Math.PI * 0.45, Math.PI * 0.9, Math.PI * 0.32, Math.PI * 0.3), mat('#5a4330', { rough: 0.9 }));
+  hair.position.y = 0.105; hair.scale.set(1.02, 1.1, 0.94); head.add(hair);                                                // back of the head under the hat
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.118, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), HAT); dome.position.y = 0.16; dome.scale.set(1.08, 1, 0.98); head.add(dome);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.152, 0.012, 32), HAT); brim.position.set(0.025, 0.163, 0); brim.scale.set(1.12, 1, 0.94); head.add(brim);
+  head.add(rbox(-0.11, 0.12, 0.262, 0.283, -0.018, 0.018, HAT, 0.008));                                                    // ridge
+  head.add(rbox(0.088, 0.104, 0.115, 0.14, -0.075, 0.075, mat('#3b4a55', { rough: 0.15, metal: 0.2, opacity: 0.85 }), 0.01));   // safety glasses
   // ---- limbs: placed each frame from directions ----
   const cap = (r, len, m) => { const g = new THREE.CapsuleGeometry(r, len, 4, 10); const mesh = new THREE.Mesh(g, m); root.add(mesh); return mesh; };
   const arms = {}, legs = {};
@@ -56,8 +64,10 @@ export function makeWorker({ hat = PAL.yellow, vest = PAL.vest, seated = false }
     hand.add(rbox(-0.015, 0.016, -0.19, -0.095, -0.042, 0.042, G, 0.014));          // fingers
     hand.add(rbox(-0.012, 0.022, -0.085, -0.025, side * 0.035, side * 0.072, G, 0.012));   // thumb
     hand.add(rbox(-0.024, 0.024, -0.005, 0.035, -0.05, 0.05, G, 0.018));            // cuff
-    arms[s] = { up: cap(0.052, LU - 0.08, C), fore: cap(0.045, LF - 0.07, C), hand, u: V(0.06, -1, 0.12 * side), f: V(0.2, -1, 0.06 * side), n: V(0, 0, -side) };
-    legs[s] = { thigh: cap(0.075, LT - 0.12, C), shin: cap(0.062, LS - 0.1, C), boot: rbox(-0.1, 0.17, 0, 0.11, -0.06, 0.06, B, 0.04) };
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), C); root.add(elbow);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), C); root.add(knee);
+    arms[s] = { up: cap(0.057, LU - 0.1, C), fore: cap(0.048, LF - 0.08, C), elbow, hand, u: V(0.06, -1, 0.12 * side), f: V(0.2, -1, 0.06 * side), n: V(0, 0, -side) };
+    legs[s] = { thigh: cap(0.08, LT - 0.14, C), shin: cap(0.066, LS - 0.12, C), knee, boot: rbox(-0.1, 0.17, 0, 0.12, -0.065, 0.065, B, 0.045) };
     root.add(legs[s].boot);
   }
   shadows(root);
@@ -66,7 +76,7 @@ export function makeWorker({ hat = PAL.yellow, vest = PAL.vest, seated = false }
   function place(mesh, a, dir, len) { mesh.position.copy(a).addScaledVector(dir, len / 2); mesh.quaternion.setFromUnitVectors(UP, dir); }
   function placeArm(s) {
     const A = arms[s], S = SH[s], E = S.clone().addScaledVector(A.u, LU), W = E.clone().addScaledVector(A.f, LF);
-    place(A.up, S, A.u, LU); place(A.fore, E, A.f, LF);
+    place(A.up, S, A.u, LU); place(A.fore, E, A.f, LF); A.elbow.position.copy(E);
     _y.copy(A.f).negate();                                                       // hand local -y = fingers along the forearm
     _x.copy(A.n).addScaledVector(_y, -A.n.dot(_y)).normalize();                  // palm normal, square to the fingers
     if (!isFinite(_x.x) || _x.lengthSq() < 0.5) _x.set(0, 0, 1);
@@ -77,7 +87,7 @@ export function makeWorker({ hat = PAL.yellow, vest = PAL.vest, seated = false }
     for (const s of ['R', 'L']) {
       const L = legs[s], H = HIP[s], t = sit ? V(1, -0.12, 0) : V(0, -1, 0.02 * (s === 'R' ? 1 : -1)), sh = sit ? V(0.12, -1, 0) : V(0, -1, 0);
       const K = H.clone().addScaledVector(t, LT), F = K.clone().addScaledVector(sh, LS);
-      place(L.thigh, H, t, LT); place(L.shin, K, sh, LS); L.boot.position.set(F.x + 0.035, F.y - 0.06, F.z);
+      place(L.thigh, H, t, LT); place(L.shin, K, sh, LS); L.knee.position.copy(K); L.boot.position.set(F.x + 0.035, F.y - 0.06, F.z);
     }
   }
   placeLegs(seated); placeArm('R'); placeArm('L');

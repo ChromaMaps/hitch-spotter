@@ -47,7 +47,7 @@ async function startCamera(){
     HAND.stream=stream; HAND.video.srcObject=stream; await HAND.video.play();
     BeckonEngine.setAR((HAND.video.videoWidth||16)/(HAND.video.videoHeight||9));
     await loadTracker(st);
-    HAND.E=BeckonEngine.newEngine(); HAND.out=null; HAND.on=true; document.body.classList.add('camOn'); $('camBtn').classList.add('on'); $('camBtn').textContent='Camera on';
+    HAND.E=BeckonEngine.newEngine(); HAND.out=null; HAND.on=true; document.body.classList.add('camOn'); $('camBtn').classList.add('on'); $('camBtn').setAttribute('aria-pressed','true');
     S.cam.init=false; return true;
   }catch(err){
     console.error(err); if(HAND.stream){ HAND.stream.getTracks().forEach(t=>t.stop()); HAND.stream=null; }
@@ -57,7 +57,7 @@ async function startCamera(){
 }
 function stopCamera(){
   if(HAND.stream) HAND.stream.getTracks().forEach(t=>t.stop()); HAND.stream=null; HAND.on=false; HAND.out=null; HAND.E=BeckonEngine.newEngine(); HAND.armed={};
-  document.body.classList.remove('camOn'); $('camBtn').classList.remove('on'); $('camBtn').textContent='Camera'; S.cam.init=false;
+  document.body.classList.remove('camOn'); $('camBtn').classList.remove('on'); $('camBtn').setAttribute('aria-pressed','false'); S.cam.init=false;
 }
 const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 const HCOL={beckon:'#5ef0e6',maybe:'#f3b23c',reject:'#ff8a7f',idle:'#46d39a',unarmed:'#c9d3dd',nohand:'#5d6874'}, SCOL={stop:'#ff5a4f',slow:'#f3b23c',back:'#5ef0e6'};

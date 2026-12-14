@@ -14,7 +14,7 @@ export function makeTruck({ paint = PAL.paint } = {}) {
   const root = new THREE.Group(); root.name = 'truck';
   const P = mat(paint, { rough: 0.42, metal: 0.15 }), PD = mat(PAL.paintDark, { rough: 0.5, metal: 0.1 });
   const T = mat(PAL.trim, { rough: 0.7 }), CH = mat(PAL.chrome, { rough: 0.3, metal: 0.8 }), ST = mat(PAL.steel, { rough: 0.5, metal: 0.4 });
-  const glassMat = ownMat(PAL.glass, { rough: 0.08, metal: 0.1, opacity: 0.32, side: THREE.DoubleSide });
+  const glassMat = ownMat('#5d7d90', { rough: 0.06, metal: 0.2, opacity: 0.45, side: THREE.DoubleSide });
 
   // ---- underbody and frame ----
   root.add(rbox(-1.15, 4.6, 0.34, 0.56, -0.46, 0.46, T, 0.04));
@@ -40,8 +40,9 @@ export function makeTruck({ paint = PAL.paint } = {}) {
   for (const s of [-1, 1]) {
     const z = s * 0.86;
     root.add(tube([gh.front, gh.y0, z], [gh.top1, gh.y1 - 0.03, z * 0.97], 0.045, P));                 // A-pillar
-    root.add(tube([2.04, gh.y0, z], [2.04, gh.y1 - 0.03, z * 0.97], 0.04, P));                          // B-pillar
-    root.add(tube([gh.back + 0.02, gh.y0, z], [gh.top0, gh.y1 - 0.03, z * 0.97], 0.055, P));            // C-pillar
+    root.add(tube([2.04, gh.y0, z], [2.04, gh.y1 - 0.03, z * 0.97], 0.04, T));                          // B-pillar (black trim)
+    root.add(tube([gh.back + 0.02, gh.y0, z], [gh.top0, gh.y1 - 0.03, z * 0.97], 0.055, T));            // C-pillar (black trim)
+    root.add(rbox(gh.back, gh.front, 1.27, 1.31, z * 1.12 - 0.012, z * 1.12 + 0.012, T, 0.01));         // beltline molding
   }
   const glass = (pts, z, depth) => { const m = profile(pts, depth, z, glassMat, 0); m.castShadow = false; m.renderOrder = 3; return m; };
   for (const s of [-1, 1]) root.add(glass([[gh.back + 0.04, gh.y0], [gh.front - 0.04, gh.y0], [gh.top1, gh.y1 - 0.06], [gh.top0, gh.y1 - 0.06]], s * 0.87, 0.01));
@@ -78,9 +79,11 @@ export function makeTruck({ paint = PAL.paint } = {}) {
   for (let i = 0; i < 4; i++) root.add(rbox(4.99, 5.005, 0.8 + i * 0.075, 0.83 + i * 0.075, -0.58, 0.58, CH, 0.005));
   for (const s of [-1, 1]) root.add(rbox(4.94, 4.99, 0.86, 1.06, s * 0.66, s * 0.94, mat('#f4f1df', { rough: 0.2, emissive: '#3a372a' }), 0.03));
   const brake = {}, rev = {};
+  for (const s of [-1, 1]) root.add(rbox(4.92, 4.96, 0.84, 1.08, s * 0.63, s * 0.97, T, 0.03));                     // headlight bezels
   for (const s of [-1, 1]) {
-    brake[s] = rbox(-1.28, -1.22, 0.98, 1.27, s * (HW - 0.1), s * (HW - 0.01), ownMat(PAL.lampRed, { rough: 0.3 }), 0.02); root.add(brake[s]);
-    rev[s] = rbox(-1.28, -1.22, 0.86, 0.97, s * (HW - 0.1), s * (HW - 0.01), ownMat(PAL.lampWhite, { rough: 0.3 }), 0.02); root.add(rev[s]);
+    root.add(rbox(-1.3, -1.255, 0.84, 1.29, s * (HW - 0.115), s * (HW + 0.004), T, 0.02));                  // lamp housing
+    brake[s] = rbox(-1.31, -1.28, 0.99, 1.27, s * (HW - 0.1), s * (HW - 0.012), ownMat(PAL.lampRed, { rough: 0.25 }), 0.015); root.add(brake[s]);
+    rev[s] = rbox(-1.31, -1.28, 0.865, 0.975, s * (HW - 0.1), s * (HW - 0.012), ownMat(PAL.lampWhite, { rough: 0.25 }), 0.015); root.add(rev[s]);
   }
   for (const [x, s] of [[-0.62, 1], [WB + 0.55, 1], [-0.62, -1], [WB + 0.55, -1]]) root.add(rbox(x - 0.03, x + 0.03, 0.22, 0.5, s * 0.72, s * 0.9, T, 0.01)); // mud flaps
 
@@ -98,6 +101,13 @@ export function makeTruck({ paint = PAL.paint } = {}) {
   }
   { const [x, y, z] = SOCKET; root.add(tube([x + 0.06, z, y], [x - 0.02, z, y], 0.032, T)); root.add(rbox(x - 0.03, x - 0.01, z - 0.035, z + 0.035, y - 0.035, y + 0.035, mat(PAL.steelDark), 0.01)); }
 
+  // ---- fender flares: dark arches around each wheel ----
+  for (const x of [0, WB]) for (const sd of [-1, 1]) {
+    const sh = new THREE.Shape(); sh.absarc(x, R, 0.535, -0.08, Math.PI + 0.08, false); sh.absarc(x, R, 0.47, Math.PI + 0.08, -0.08, true);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 20 });
+    g.translate(0, 0, sd > 0 ? HW - 0.03 : -HW - 0.03);
+    root.add(new THREE.Mesh(g, T));
+  }
   // ---- wheels (front pair steers) ----
   const spin = [], steer = [];
   for (const [x, front] of [[0, false], [WB, true]]) for (const s of [-1, 1]) {
@@ -156,7 +166,7 @@ export function makeTruck({ paint = PAL.paint } = {}) {
     for (const w of spin) w.rotation.z = -roll * (w.rotation.y ? -1 : 1);
     for (const p of steer) p.rotation.y = -st;
     steerWheel.rotation.x = -st * 3.2;
-    glassMat.opacity = inCab ? 0.07 : 0.32;
+    glassMat.opacity = inCab ? 0.07 : 0.45;
     for (const s of [-1, 1]) {
       const on = dyn.lamp?.(s) ?? dyn.brake;
       brake[s].material.color.set(on ? PAL.lampRedOn : PAL.lampRed); brake[s].material.emissive.set(on ? '#c0170f' : '#000000');
