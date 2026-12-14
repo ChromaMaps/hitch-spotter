@@ -1,0 +1,99 @@
+import { initAudio } from '../audio.js';
+import { HAND, startCamera, stopCamera } from '../input/hands.js';
+import { V3 } from '../render/legacy3d.js';
+import { R } from '../render/bridge.js';
+import { HEAD, headStart, headStop, headRecentre } from '../input/head.js';
+import { clean } from '../render/top2d.js';
+import { setView } from '../render/views.js';
+import { TK } from '../sim/constants.js';
+import { offset } from '../sim/geometry.js';
+import { hookOn } from '../sim/hookup.js';
+import { G, S } from '../sim/state.js';
+import { $, toast } from './dom.js';
+import { startHookup } from './hookup.js';
+import { newSetup, restart, setEasy, unpark } from './session.js';
+
+$('guideBtn').addEventListener('click',()=>S.guide=!S.guide);
+$('easyBtn').addEventListener('click',()=>setEasy(!S.easy));
+document.querySelectorAll('#start input[name=mode]').forEach(r=>r.addEventListener('change',()=>{ if(r.checked) setEasy(r.value==='easy',true); }));
+$('sameBtn').addEventListener('click',restart); $('newBtn').addEventListener('click',newSetup);
+$('resCont').addEventListener('click',unpark); $('resSame').addEventListener('click',restart); $('resNew').addEventListener('click',newSetup);
+$('cleanBtn').addEventListener('click',()=>{ document.body.classList.toggle('clean'); S.cam.init=false; if(clean()) toast('Press H to show controls'); });
+$('helpBtn').addEventListener('click',()=>$('helpModal').classList.add('open'));
+$('camBtn').addEventListener('click',()=>{ if(HAND.on) stopCamera(); else startCamera().then(ok=>{ if(ok) toast('Hand up, palm toward you, hold still until the ring is green. Then beckon. Palm down = slow, palm out = stop.',3800); }); });
+$('camMinBtn').addEventListener('click',()=>{ const m=document.body.classList.toggle('camMin'); $('camMinBtn').textContent=m?'Show':'Hide'; S.cam.init=false; });
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).classList.remove('open')));
+document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); }));
+
+const driveActive=()=>G.driverMode&&!hookOn();
+const swOn=()=>!!R.world;
+const backupActive=()=>driveActive()&&V3.on&&(G.drivePerspective==='dash'||G.drivePerspective==='full');
+const mirrorActive=()=>driveActive()&&V3.on&&(G.drivePerspective==='left'||G.drivePerspective==='right');
+const cabActive=()=>V3.on&&driveActive()&&(G.drivePerspective==='dash'||mirrorActive());
+function driveDisplay(){
+  const sw=swOn();
+  document.body.classList.toggle('sw3on',sw);
+  document.body.classList.toggle('driver-mode',driveActive());
+  document.body.classList.toggle('driver-camera',backupActive()&&G.drivePerspective==='full');
+  document.body.classList.toggle('driver-cab',cabActive()&&!sw);
+  document.body.classList.toggle('mirror-left',mirrorActive()&&G.drivePerspective==='left'&&!sw);
+  document.body.classList.toggle('mirror-right',mirrorActive()&&G.drivePerspective==='right'&&!sw);
+  if(cabActive()) $('cabInterior').style.setProperty('--wheel-turn',`${S.tk.d*135}deg`);
+  const labels={dash:'Driver seat · dash screen',left:'Driver seat · left mirror',right:'Driver seat · right mirror',rear:'Driver seat · looking back',full:'Backup camera · full screen',outside:'Exterior chase view'};
+  const label=V3.on?labels[G.drivePerspective]:'Top view (2D)';
+  if($('driveLabel').textContent!==label) $('driveLabel').textContent=label;
+  for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right'],['cabRear','rear']]){
+    const btn=$(id), active=String(V3.on&&G.drivePerspective===mode);
+    if(btn.getAttribute('aria-pressed')!==active)btn.setAttribute('aria-pressed',active);
+    btn.disabled=V3.ok===false;
+  }
+  $('driveView').disabled=V3.ok===false;
+}
+function chooseDriverView(mode){
+  if(!driveActive()||V3.ok===false) return;
+  G.drivePerspective=mode; setView('chase',true,false); driveDisplay();
+}
+function toggleDriverView(){
+  chooseDriverView(G.drivePerspective==='full'?'outside':G.drivePerspective==='outside'?'dash':'full');
+}
+for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right'],['cabRear','rear']]) $(id).addEventListener('click',()=>{chooseDriverView(mode);$(id).blur();});
+window.addEventListener('keydown',e=>{
+  if(!driveActive()||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea,[contenteditable]')||document.querySelector('.modal.open')) return;
+  const mode={q:'left',c:'dash',e:'right',x:R.world?'rear':null}[e.key.toLowerCase()];
+  if(mode){e.preventDefault();e.stopImmediatePropagation();chooseDriverView(mode);}
+},{capture:true});
+$('driveView').addEventListener('click',()=>{toggleDriverView();$('driveView').blur();});
+$('driveRestart').addEventListener('click',()=>{restart();$('driveRestart').blur();});
+$('driveExit').addEventListener('click',()=>{G.driverMode=false;restart();setView('top',true,false);driveDisplay();G.started=false;$('start').style.display='';});
+$('driveStart').addEventListener('click',()=>{
+  if(HAND.loading) return;
+  G.driverMode=true; G.drivePerspective='dash'; G.practiceOnly=false; G.keyboardLesson=true; G.guideEnabled=true; G.started=true;
+  $('start').style.display='none'; initAudio(); restart();
+});
+
+$('startKb').addEventListener('click',()=>{ G.keyboardLesson=true; $('start').style.display='none'; G.started=true; initAudio(); toast('Hold <b>Come back</b> (↓) to start the driver reversing',2600); });
+$('practice').addEventListener('click',()=>{
+  if(HAND.loading) return;
+  G.practiceOnly=true; G.keyboardLesson=true; G.guideEnabled=true; G.started=true;
+  $('start').style.display='none'; $('newBtn').textContent='Backing setup'; initAudio(); restart();
+});
+function practiceAligned(){
+  const t=S.tr, th=t.ph;
+  S.tk={x:t.x+TK.ball*Math.cos(th),y:t.y+TK.ball*Math.sin(th),th,v:0,d:0};
+  S.state='parked'; S.result={ok:true,d:offset().d}; startHookup();
+}
+$('startCam').addEventListener('click',async()=>{ $('startCam').disabled=true; const ok=await startCamera(); $('startCam').disabled=false;
+  if(!ok) return; $('start').style.display='none'; G.started=true; toast('Hand up, palm toward you, hold still until the ring is green. Then beckon. Palm down = slow, palm out = stop.',3800); });
+
+// ---- driver's seat: head tracking (T, Z recentres) and the spotter cue chip ----
+function uiHead(){ const b=$('headBtn'); b.textContent=HEAD.loading?'Head: starting…':HEAD.on?'Head: On':'Head track'; b.setAttribute('aria-pressed',String(HEAD.on)); }
+$('headBtn').addEventListener('click',e=>{ HEAD.on?headStop():headStart(); e.currentTarget.blur(); });
+$('aiBtn').addEventListener('click',e=>{ const on=R.world?R.world.toggleAI():true; e.currentTarget.setAttribute('aria-pressed',String(on)); e.currentTarget.blur(); });
+window.addEventListener('keydown',e=>{
+  if(!driveActive()||e.repeat||e.ctrlKey||e.metaKey||e.target.matches('input,select,textarea')) return;
+  const k=e.key.toLowerCase();
+  if(k==='t'){ e.preventDefault(); HEAD.on?headStop():headStart(); }
+  else if(k==='z'){ e.preventDefault(); headRecentre(); V3.orbit={az:-2.2,el:.42,r:13}; toast('View recentred',1000); }
+},{capture:true});
+
+export { uiHead, driveActive, swOn, backupActive, mirrorActive, cabActive, driveDisplay, chooseDriverView, toggleDriverView, practiceAligned };

@@ -1,0 +1,35 @@
+import { emit } from './events.js';
+import { DRV, TK, clamp } from './constants.js';
+import { hd, offset } from './geometry.js';
+import { G, S } from './state.js';
+
+// ================= DRIVER =================
+function recordSignals(){
+  S.hist.push({t:S.t, s:{...S.sig}});
+  while(S.hist.length>2 && S.hist[1].t<=S.t-DRV.delay) S.hist.shift();
+  const h=S.hist[0]; if(h && h.t<=S.t-DRV.delay) S.cmd={...h.s};
+}
+function driverStep(dt){
+  const tk=S.tk, c=G.driverMode?{...S.sig,slow:S.sig.back&&S.sig.slow}:S.cmd;
+  let vT=0, a=DRV.dec;
+  if(c.stop){ vT=0; a=DRV.decStop; }
+  else if(c.back||c.slow) { vT=-(c.slow?DRV.vSlow:DRV.vBack); a=DRV.acc; }
+  else if(c.fwd){ vT=DRV.vFwd; a=DRV.acc; }
+  if(Math.abs(vT)<Math.abs(tk.v) || Math.sign(vT)!==Math.sign(tk.v)) a=Math.max(a, c.stop?DRV.decStop:DRV.dec);
+  tk.v += clamp(vT-tk.v,-a*dt,a*dt);
+  const dT = c.left&&!c.right ? -TK.maxSteer : c.right&&!c.left ? TK.maxSteer : 0;
+  tk.d += clamp(dT-tk.d,-TK.steerRate*dt,TK.steerRate*dt);
+  const n=4, h=dt/n;
+  for(let k=0;k<n;k++){ const u=hd(tk.th); tk.x+=tk.v*u[0]*h; tk.y+=tk.v*u[1]*h; tk.th+=tk.v*Math.tan(tk.d)/TK.L*h; }
+  const moving=Math.abs(tk.v)>.01;
+  if(moving) S.wasMoving=true; else if(S.wasMoving){ S.wasMoving=false; S.stops++; }
+  S.maxV=Math.max(S.maxV,-tk.v);
+  if(c.stop && !moving){ S.stopHeld+=dt; if(S.stopHeld>=DRV.parkHold && offset().d<DRV.parkRange) park(); }
+  else S.stopHeld=0;
+}
+function park(){
+  const u=hd(S.tk.th), r=(Math.random()*2-1)*.02; S.tk.x+=u[0]*r; S.tk.y+=u[1]*r; S.tk.v=0;
+  S.state='parked'; emit('sound','clunk'); emit('parked');
+}
+
+export { recordSignals, driverStep, park };

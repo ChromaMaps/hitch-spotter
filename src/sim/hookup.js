@@ -1,0 +1,122 @@
+import { emit } from './events.js';
+import { HK, LOOP, SOCKET, clamp } from './constants.js';
+import { toWorld } from './geometry.js';
+import { S } from './state.js';
+
+// ================= PHASE 4: HOOKUP =================
+// Sequence: lower the jack until the coupler sits fully on the ball and the
+// truck takes the weight; coupler latch locked with a pin; retract and stow the jack; safety chains crossed, not dragging;
+// hitch pin through the receiver; cord not tangled in the chains; lights working.
+// Jack model: L = how far the jack has been cranked (m of leg retraction). The tongue follows L until the coupler seats on the
+// ball (SEAT); after that the truck takes the load (squats up to 3 cm), then the foot lifts off the ground.
+function hookGeom(h=S.hook){
+  let d, tz;
+  if(h.L<=HK.SEAT){ d=h.L; tz=(h.latched&&h.seatedOnce)?HK.SEAT-h.L:0; }     // latched: lifting the tongue lifts the truck's ball too
+  else { const s=clamp((h.L-HK.SEAT)*0.6,0,HK.SQUAT); d=HK.SEAT+s; tz=-s; }
+  const foot=h.stowed?0.3:Math.max(0,h.L-d);
+  return {d, tz, foot, seated:h.L>=HK.SEAT-0.004, weight:h.L>=HK.SEAT+0.05-1e-6};
+}
+const hookOn=()=>S.state==='hookup'||S.state==='hooked';
+// truck safety loops and 7-pin socket, in the truck frame
+function lampOn(b,dyn){ const h=S.hook; if(h.lightT<0) return null; const t=performance.now()/1000-h.lightT; if(t>=3.6) return null;
+  const left=b.y[0]<0, ph=t<1.2?'brake':t<2.4?'L':'R', blink=(t*3)%1<0.55;
+  return ph==='brake'?true:(ph==='L'?left:!left)&&blink; }
+
+// ---------- actions ----------
+function hlog(kind,msg){ S.hook.log.push({t:S.t-S.hook.t0,kind,msg}); emit('hooklog',kind,msg); }
+function mistake(id,msg){ const h=S.hook; h.errs[id]=(h.errs[id]||0)+1; hlog('err',msg); }
+function resetLightCheck(h){
+  if(h.lightTimer!==null) clearTimeout(h.lightTimer);
+  h.lightTimer=null; h.lightT=-1; h.lights=false;
+}
+function crankStep(dt){
+  const h=S.hook; if(S.state!=='hookup'||!h.crank) return;
+  if(h.stowed){ h.crank=0; return mistake('crankStowed','The jack is stowed. Swing it down before cranking.'); }
+  const g0=hookGeom(h); let L=h.L+h.crank*HK.RATE*dt;
+  if(h.crank<0){ if(h.latched&&h.seatedOnce&&L<HK.SEAT-HK.LIFTTEST){ L=HK.SEAT-HK.LIFTTEST; if(!h.liftTest){ h.liftTest=true; hlog('ok','Lift test passed: the latched coupler holds the ball (the truck rose 1.5 cm).'); } } }
+  h.L=clamp(L,0,HK.LMAX); h.crankPh+=h.crank*dt*7;
+  const g=hookGeom(h);
+  if(g.seated&&!h.seatedOnce){ h.seatedOnce=true; hlog('ok','Coupler is down on the ball.'); }
+  if(g.weight&&!g0.weight) hlog('ok','The truck has taken the weight. Keep cranking to lift the jack foot.');
+  if(h.seatedOnce&&!h.latched&&!g.seated&&g0.seated){ h.seatedOnce=false; hlog('info','Coupler lifted off the ball (it wasn\'t latched).'); }
+  if(h.crank>0&&h.L>=HK.LMAX-1e-4) h.crank=0;
+}
+// Input-neutral action boundary: a future gesture adapter can use the same
+// validated actions. The POV renderer only reads state; it cannot complete steps.
+function act(a,arg){
+  const h=S.hook, id=a==='inspect'?'inspect':a;
+  const visual=['latch','pin','stow','chain','loop','cord','inspect'].includes(a);
+  const part=visual&&S.state==='hookup'?hotspots().find(p=>p.id===id&&(arg==null||p.arg===arg)):null;
+  const snapshot=()=>[h.latched,h.pinned,h.stowed,h.chainD,h.chainP,h.sel,h.cord,h.inspected,h.log.length];
+  const before=part?snapshot():null;
+  const result=applyHookAction(a,arg);
+  const after=part?snapshot():null;
+  if(part&&(before.slice(0,8).some((v,i)=>v!==after[i])||(a==='inspect'&&after[8]>before[8]&&h.log.at(-1)?.kind==='ok')))
+    h.handCue={p:part.p, side:arg==='D'?'L':'R', at:performance.now()/1000};
+  return result;
+}
+function applyHookAction(a,arg){
+  const h=S.hook; if(S.state!=='hookup') return; const g=hookGeom(h);
+  // pinch point: hands stay off the coupler, chains and cord while the jack is moving the tongue
+  if(h.crank&&!h.stowed&&['latch','pin','chain','loop','cord'].includes(a)){ h.crank=0; return mistake('pinch','Pinch point: stop cranking before you put your hands on the coupler, chains or cord.'); }
+  switch(a){
+    case 'latch':
+      if(h.latched){ if(h.pinned) return mistake('unlatchPinned','Pull the pin before opening the latch.'); h.latched=false; return hlog('info','Latch opened.'); }
+      if(!g.seated) return mistake('latchEarly','Latch can\'t lock: the coupler isn\'t down on the ball yet. Lower the jack first.');
+      h.latched=true; emit('sound','clunk'); return hlog('ok','Coupler latch closed.');
+    case 'pin':
+      if(h.pinned){ if(h.stowed) return mistake('unpinStowed','Swing the jack down before pulling the pin.'); h.pinned=false; return hlog('info','Pin pulled.'); }
+      if(!h.latched) return mistake('pinEarly','The pin only goes in once the latch is closed.');
+      h.pinned=true; emit('sound','blip',1500,.05,.08); return hlog('ok','Latch pinned.');
+    case 'stow':
+      if(h.stowed){ h.stowed=false; return hlog('info','Jack swung back down.'); }
+      if(!(h.latched&&h.pinned)) return mistake('stowEarly','Never stow the jack before the coupler is latched and pinned: the tongue could drop.');
+      if(g.foot<HK.STOWLIFT) return hlog('info',g.weight?'Keep cranking: lift the jack foot well clear of the ground first.':'The jack is still holding the tongue. Crank until the truck takes the weight.');
+      h.stowed=true; emit('sound','clunk'); return hlog('ok','Jack retracted and stowed.');
+    case 'chain':
+      if(h.sel===arg){ h.sel=null; return; }
+      if((arg==='D'?h.chainD:h.chainP)){ if(arg==='D') h.chainD=null; else h.chainP=null; return hlog('info',`${arg==='D'?'Driver':'Passenger'}-side chain unhooked.`); }
+      h.sel=arg; return hlog('info',`${arg==='D'?'Driver':'Passenger'}-side chain picked up. Now pick a loop on the truck.`);
+    case 'loop':
+      if(!h.sel) return hlog('info','Pick up a chain first.');
+      if((h.sel==='D'?h.chainP:h.chainD)===arg) return hlog('info','That loop is taken. Use the other one.');
+      if(h.sel==='D') h.chainD=arg; else h.chainP=arg;
+      { const crossed=h.sel!==arg; emit('sound','blip',1200,.05,.08); hlog(crossed?'ok':'info',`${h.sel==='D'?'Driver':'Passenger'}-side chain hooked to the ${arg==='D'?'driver':'passenger'}-side loop${crossed?' (crossed).':'.'}`); }
+      h.sel=null; return;
+    case 'cord':
+      resetLightCheck(h); h.cord=!h.cord; if(h.cord){ emit('sound','blip',1100,.05,.08); return hlog('ok','Light cord plugged in, routed above the chains.'); } return hlog('info','Cord unplugged.');
+    case 'inspect': h.inspected=true; return hlog('ok','Receiver pin and clip are in place.');
+    case 'lights':
+      if(!h.cord){ h.lightT=-1; return mistake('noLights','Driver works the brakes and signals: no trailer lights. Plug in the cord.'); }
+      if(h.lightTimer!==null) return emit('toast','Light check in progress. Wait for it to finish.',2200);
+      resetLightCheck(h);
+      h.lightT=performance.now()/1000;
+      const timer=setTimeout(()=>{
+        if(S.hook!==h||S.state!=='hookup'||!h.cord||h.lightTimer!==timer) return;
+        h.lightTimer=null; h.lightT=-1; h.lights=true;
+        hlog('ok','Brakes, left and right signals all work.');
+      },3600);
+      h.lightTimer=timer;
+      return hlog('info','Light check in progress: brakes, left signal, right signal.');
+    case 'finish': return emit('finish');
+  }
+}
+function stepDone(k,h=S.hook){ const g=hookGeom(h);
+  return k==='seated'?g.seated||h.stowed||h.latched : k==='weight'?(g.weight||h.stowed) : k==='chains'?(h.chainD==='P'&&h.chainP==='D') : !!h[k]; }
+// ---------- hotspots: clickable parts, drawn over the 2D or 3D view ----------
+function hotspots(){
+  const h=S.hook, g=hookGeom(h), d=g.d, jy=0.34, L=[], tr=(x,y,z)=>{ const w=toWorld([S.tr.x,S.tr.y],S.tr.ph,x,y); return [w[0],w[1],z]; };
+  const tk=(p)=>{ const w=toWorld([S.tk.x,S.tk.y],S.tk.th,p[0],p[1]); return [w[0],w[1],p[2]+g.tz]; };
+  if(!h.stowed) L.push({id:'crank',p:tr(-0.5,jy+0.14,1.0-d),lab:'Jack crank (hold, or hold J)',ico:'J',hold:true});
+  L.push({id:'latch',p:tr(-0.15,0,0.86-d),lab:h.latched?'Open latch':'Close latch (L)',ico:'L',done:h.latched});
+  L.push({id:'pin',p:tr(-0.2,0.12,0.72-d),lab:h.pinned?'Pull pin':'Insert pin (P)',ico:'P',done:h.pinned});
+  L.push({id:'stow',p:tr(-0.52,jy,0.6-d),lab:h.stowed?'Swing jack down':'Stow jack (T)',ico:'T',done:h.stowed});
+  for(const s of ['D','P']){ const hooked=s==='D'?h.chainD:h.chainP; L.push({id:'chain',arg:s,p:tr(-0.4,(s==='D'?-1:1)*0.22,0.56-d),lab:hooked?`Unhook ${s==='D'?'driver':'passenger'}-side chain`:`${s==='D'?'Driver':'Passenger'}-side chain (${s==='D'?1:2})`,ico:s==='D'?'1':'2',sel:h.sel===s,done:!!hooked}); }
+  if(h.sel) for(const s of ['D','P']) L.push({id:'loop',arg:s,p:tk(LOOP[s]),lab:`${s==='D'?'Driver':'Passenger'}-side loop (${s==='D'?1:2})`,ico:s==='D'?'1':'2',target:true});
+  L.push({id:'cord',p:h.cord?tk(SOCKET):tr(-0.78,-0.3,0.66-d),lab:h.cord?'Unplug cord':'Light cord (C)',ico:'C',done:h.cord});
+  L.push({id:'inspect',p:tk([-1.45,0,0.47]),lab:'Receiver pin (I)',ico:'I',done:h.inspected});
+  return L;
+}
+// First-person hookup rig. The keyboard and existing buttons still own input.
+
+export { hookGeom, hookOn, lampOn, hlog, mistake, resetLightCheck, crankStep, act, applyHookAction, stepDone, hotspots };
