@@ -153,7 +153,7 @@ const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
 function poseScene(dt, kind) {
   const tk = S.tk, tr = S.tr, g = hookGeom(), t = performance.now() / 1000, dyn = { ...vehicleDyn(), lamp: s => lamp(s) };
   truck.root.position.set(tk.x, hookOn() ? g.tz : 0, tk.y); truck.root.rotation.y = -tk.th;
-  truck.update(dt, { speed: tk.v, steer: tk.d, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
+  truck.update(dt, { speed: tk.v, steer: tk.d, heading: tk.th, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
   driver.update(dt, 'sit', t);
   trailer.root.position.set(tr.x, 0, tr.y); trailer.root.rotation.y = -tr.ph;
   const ends = hookOn() ? { D: tk2tr(LOOP.D, g.tz), P: tk2tr(LOOP.P, g.tz), S: tk2tr(SOCKET, g.tz), S2: tk2tr([SOCKET[0] - 0.12, SOCKET[1], SOCKET[2]], g.tz) } : null;
@@ -189,16 +189,16 @@ function spotterSignal() {
 // ---------- cameras ----------
 // glances in the driver's seat, yaw + to the left of straight ahead
 // a mirror glance also narrows the view, the way your eyes settle on the mirror
-const GLANCE = { dash: { yaw: -.42, pitch: -.3, fov: 58 }, left: { yaw: .69, pitch: -.06, fov: 30 }, right: { yaw: -1.05, pitch: -.06, fov: 30 }, rear: { yaw: -2.55, pitch: -.2, fov: 66 } };
+const GLANCE = { dash: { yaw: -.42, pitch: -.2, fov: 58 }, left: { yaw: .73, pitch: .02, fov: 30 }, right: { yaw: -1.11, pitch: .01, fov: 30 }, rear: { yaw: -2.62, pitch: -.16, fov: 66 } };
 const cab = { yaw: 0, pitch: 0, lean: 0, fov: 66 };
 const _v = new THREE.Vector3(), _qa = new THREE.Quaternion(), _ea = new THREE.Euler(0, 0, 0, 'YXZ');
 function cabCamera(dt, mode) {
   const g = GLANCE[mode] || GLANCE.dash, k = 1 - Math.exp(-dt * 7);
-  cab.yaw += (g.yaw - cab.yaw) * k; cab.pitch += (g.pitch - cab.pitch) * k; cab.lean += ((mode === 'rear' ? .18 : 0) - cab.lean) * k; cab.fov += (g.fov - cab.fov) * k;
+  cab.yaw += (g.yaw - cab.yaw) * k; cab.pitch += (g.pitch - cab.pitch) * k; cab.lean += ((mode === 'rear' ? .26 : 0) - cab.lean) * k; cab.fov += (g.fov - cab.fov) * k;
   const o = V3.orbit, my = o.az + 2.2, mp = o.el - .42;                     // mouse drag in the cab looks around
   truck.root.updateMatrixWorld();
   const e = truck.eye;                                                       // truck frame: +x forward, +z right
-  _v.set(e.x + HEAD.tz, e.y + HEAD.ty, e.z + HEAD.tx + cab.lean); truck.root.localToWorld(_v);
+  _v.set(e.x + HEAD.tz, e.y + HEAD.ty + (mode === 'rear' ? .07 : 0), e.z + HEAD.tx + cab.lean); truck.root.localToWorld(_v);
   camera.position.copy(_v);
   _ea.set(cab.pitch + mp + HEAD.pitch, -Math.PI / 2 + cab.yaw - my + HEAD.yaw, HEAD.roll, 'YXZ');
   camera.quaternion.copy(truck.root.quaternion).multiply(_qa.setFromEuler(_ea));
@@ -250,9 +250,10 @@ function makeRT(w, h) {
 const RT = { rear: makeRT(320, 96), left: makeRT(320, 480), right: makeRT(320, 480), back: makeRT(640, 360) };
 const MIR = truck.mirrors;
 for (const k of ['rear', 'left', 'right', 'back']) { MIR[k].material.map = RT[k].texture; MIR[k].material.color.set('#ffffff'); MIR[k].material.needsUpdate = true; }
+for (const [sk, rk] of [['leftSpot', 'left'], ['rightSpot', 'right']]) if (MIR[sk]) { MIR[sk].material.map = RT[rk].texture; MIR[sk].material.color.set('#d8e2e8'); MIR[sk].material.needsUpdate = true; }
 // outside the cab the mirrors are not rendered live: show them as plain mirror glass
 const idleMirror = new THREE.MeshStandardMaterial({ color: '#a9bccb', roughness: 0.12, metalness: 0.9 });
-const liveMirror = {}; for (const k of ['rear', 'left', 'right']) liveMirror[k] = MIR[k].material;
+const liveMirror = {}; for (const k of ['rear', 'left', 'right', 'leftSpot', 'rightSpot']) if (MIR[k]) liveMirror[k] = MIR[k].material;
 let mirrorsLive = null;
 function setMirrorsLive(on) { if (on === mirrorsLive) return; mirrorsLive = on; for (const k in liveMirror) MIR[k].material = on ? liveMirror[k] : idleMirror; }
 const hudC = document.createElement('canvas'); hudC.width = 640; hudC.height = 360; const hud = hudC.getContext('2d');
@@ -268,15 +269,17 @@ function snap(lx, ly, lz, rx, ry, fov, aspect, rt) {
 function renderMirrors() {
   tick++;
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = false;
-  if (tick & 1) snap(2.7, 1.83, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
-  // tow mirrors are set to look along the side and out, so a spotter beside the trailer stays in view
-  snap(2.88, 1.55, -1.24, -.08, Math.PI / 2 - .27, 44, 2 / 3, RT.left);
-  snap(2.88, 1.55, 1.24, -.08, Math.PI / 2 + .27, 44, 2 / 3, RT.right);
+  if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = false;
+  if (tick & 1) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
+  // tow mirrors look along the truck flank and slightly back toward the trailer + spotter
+  snap(2.83, 1.78, -1.20, -.08, Math.PI / 2 - .12, 50, 2 / 3, RT.left);
+  snap(2.83, 1.78, 1.20, -.08, Math.PI / 2 + .12, 50, 2 / 3, RT.right);
   vCam.fov = BACKCAM.fov; vCam.aspect = 16 / 9; vCam.updateProjectionMatrix(); poseBackCam(vCam); vCam.updateMatrixWorld();
   renderer.setRenderTarget(RT.back); renderer.render(scene, vCam);
   drawGuides(hud, 640, 360, vCam, true); hudT.needsUpdate = true;
   renderer.setRenderTarget(null);
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = true;
+  if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = true;
 }
 // predicted ball path (same model as the sim)
 function pathPoints(n = 40, ds = .085) {
