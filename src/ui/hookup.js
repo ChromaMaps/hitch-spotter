@@ -4,7 +4,9 @@ import { R } from '../render/bridge.js';
 import { OBL, OBX, TRAIL } from '../render/models.js';
 import { SX, SY, cv, cx, screenT } from '../render/top2d.js';
 import { setHookAngle, setHookPanel } from '../render/views.js';
-import { act, hotspots, resetLightCheck } from '../sim/hookup.js';
+import { act, hookGeom, hotspots, resetLightCheck, stepDone } from '../sim/hookup.js';
+import { STEPS, clamp } from '../sim/constants.js';
+import { lessonCue } from './coach.js';
 import { G, H0, S } from '../sim/state.js';
 import { $, toast } from './dom.js';
 import { redoHookup } from './result.js';
@@ -29,6 +31,52 @@ function drawHotspots(){
     cx.font='700 12px system-ui'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillStyle=s.done||s.sel||s.target?'#0b0f14':'#e9eef4'; cx.fillText(s.ico,q[0],q[1]+0.5);
     if(!G.sceneOnly&&(hot||(G.guideDetails&&(s.target||s.sel)))){ cx.font='600 12px system-ui'; const tw=cx.measureText(s.lab).width+14; cx.fillStyle='rgba(11,15,20,.88)'; cx.fillRect(q[0]-tw/2,q[1]-r-26,tw,20); cx.fillStyle='#e9eef4'; cx.fillText(s.lab,q[0],q[1]-r-16); }
     cx.textBaseline='alphabetic'; }
+  updateHookBubble();
+}
+// floating tutorial callout bubble anchored directly beside the active 3D hotspot
+const hbEl=$('hookBubble'), hbAct=$('hbAct');
+let hbTarget=null, hbHold=false;
+const hbStop=()=>{ if(hbHold){ hbHold=false; if(S.hook.crank>0) S.hook.crank=0; } };
+if(hbAct){
+  hbAct.addEventListener('pointerdown',e=>{ if(hbTarget==='hkDown'&&e.button===0){ e.preventDefault(); initAudio(); hbHold=true; S.hook.crank=1; hbAct.setPointerCapture?.(e.pointerId); } });
+  for(const ev of ['pointerup','pointercancel','lostpointercapture']) hbAct.addEventListener(ev,hbStop);
+  hbAct.addEventListener('click',e=>{ if(e.detail&&hbTarget==='hkDown') return; if(hbTarget&&hbTarget!=='hkDown') $(hbTarget)?.click(); });
+}
+window.addEventListener('blur',hbStop);
+function updateHookBubble(){
+  if(!hbEl) return;
+  const h=S.hook;
+  if(S.state!=='hookup'||G.sceneOnly){ hbEl.hidden=true; hbStop(); return; }
+  const g=hookGeom(h), next=STEPS.find(s=>!stepDone(s.k)&&s.req);
+  const tip=lessonCue(h,g,next);
+  if(!tip){ hbEl.hidden=true; hbStop(); return; }
+  const req=STEPS.filter(s=>s.req), done=req.filter(s=>stepDone(s.k)).length;
+  hbEl.hidden=false;
+  hbTarget=tip.id;
+  if(hbTarget!=='hkDown') hbStop();
+  $('hbStep').textContent=next?`Step ${done+1} of ${req.length}`:'Done';
+  $('hbHint').textContent=tip.id==='hkDown'?'Hold':(tip.key.replace(/^Release J, then /i,''));
+  $('hbTitle').textContent=tip.title;
+  $('hbWhy').textContent=tip.why;
+  hbAct.hidden=!tip.id;
+  if(tip.id){
+    const lbl={hkDown:'Hold to crank jack',hkLatch:'Close latch',hkPin:'Lock pin',hkStow:'Retract jack',hkChainD:'Driver chain',hkChainP:'Passenger chain',hkInspect:'Confirm receiver pin',hkCord:'Plug in cord',hkLights:'Run light check',hkDone:'Finish hookup'}[tip.id]||'Do step';
+    if(hbAct.textContent!==lbl) hbAct.textContent=lbl;
+  }
+  // anchor near the active target hotspot if visible on screen
+  const tSpot=HS.find(s=>s.target)||HS.find(s=>s.sel);
+  if(tSpot){
+    const bw=268, bh=126;
+    const tx=clamp(tSpot.x+26,14,innerWidth-bw-14);
+    const ty=clamp(tSpot.y-bh/2,70,innerHeight-bh-18);
+    hbEl.style.left=`${Math.round(tx)}px`;
+    hbEl.style.top=`${Math.round(ty)}px`;
+    hbEl.style.bottom='auto';
+  } else {
+    hbEl.style.left='16px';
+    hbEl.style.top='auto';
+    hbEl.style.bottom='16px';
+  }
 }
 const HOOK_UI={hover:null};
 function hitHS(e){ for(const s of HS) if(Math.hypot(e.clientX-s.x,e.clientY-s.y)<=s.r) return s; return null; }

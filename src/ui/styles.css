@@ -272,9 +272,41 @@ body.driver-mode #driveKeys{display:flex;flex-wrap:wrap;justify-content:center;g
 
 #bar .seg button[data-view="driver"]{border-left:1px solid var(--line);color:#b8f5e6}
 #bar .seg button[data-view="driver"][aria-pressed=true]{background:rgba(57,198,165,.2);color:#e6fff8;box-shadow:inset 0 -2px 0 var(--go)}
+/* ================= Persistent top mode bar & floating hookup bubble ================= */
+.modeBar{position:fixed;top:10px;left:12px;right:12px;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;z-index:4;box-shadow:0 10px 28px rgba(0,0,0,.35);min-height:46px}
+.modeBar .brand{font-size:15px;font-weight:700;letter-spacing:.01em;padding:0 6px 0 4px;white-space:nowrap}
+.modeBar .sp{flex:1}
+.modeBar .sep{width:1px;height:20px;background:var(--line);flex:none}
+.modeBar .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:rgba(255,255,255,.03)}
+.modeBar .seg button{border:0;border-radius:0;padding:6px 11px;background:transparent;font-size:14px;white-space:nowrap}
+.modeBar .seg button+button{border-left:1px solid var(--line)}
+.modeBar .seg button[aria-pressed=true]{background:rgba(255,138,43,.2);color:#ffd8b8;box-shadow:inset 0 -2px 0 var(--hivis)}
+.modeBar .modeSeg button[aria-pressed=true]{background:rgba(57,198,165,.2);color:#d7fff3;box-shadow:inset 0 -2px 0 var(--go)}
+.modeBar button{padding:6px 10px;font-size:14px;white-space:nowrap}
+.modeBar .orbitHint{font-size:13px;color:var(--mute);white-space:nowrap}
+
+#spotNav{display:flex}
+body.driver-mode #spotNav,body.hookup #spotNav{display:none}
+#driveBar,#hookNav{display:none}
+body.driver-mode #driveBar{display:flex}
+body.hookup #hookNav{display:flex}
+
+/* shift Spotter panels below persistent top bar */
+body:not(.driver-mode):not(.hookup) #stage{top:64px}
+body:not(.driver-mode):not(.hookup) #side{top:64px}
+
+/* tutorial callout bubble anchored directly to the active 3D hookup part */
+#hookBubble{position:fixed;z-index:5;width:268px;padding:11px 13px;border-radius:13px;border-left:3px solid var(--go);box-shadow:0 14px 36px rgba(0,0,0,.5);pointer-events:auto;transition:left .14s ease-out,top .14s ease-out}
+#hookBubble[hidden]{display:none}
+#hookBubble .hbTop{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--go);font-weight:700;margin-bottom:4px}
+#hookBubble .hbHint{color:var(--mute);font-weight:600}
+#hookBubble .hbTitle{font-size:16px;font-weight:700;color:var(--ink);line-height:1.25}
+#hookBubble .hbWhy{font-size:13px;color:#c9d5e0;line-height:1.35;margin-top:3px}
+#hookBubble #hbAct{margin-top:9px;width:100%;padding:7px 10px;font-size:14px;background:var(--go);border-color:var(--go);color:#0b1412;font-weight:700;touch-action:none}
+#hookBubble #hbAct:hover{background:#4fd9b8;border-color:#4fd9b8}
+body.hookup #stage{display:none!important}
 @media (max-width:1120px){
-  #driveBar{gap:5px;padding:6px 8px}
-  #driveBar button,#driveBar .seg button{padding:5px 8px;font-size:13px}
-  #driveBar .sep{display:none}
-  #driveBar #driveLabel{flex-basis:100%;margin-bottom:2px}
+  .modeBar{gap:5px;padding:6px 8px;flex-wrap:wrap}
+  .modeBar button,.modeBar .seg button{padding:5px 8px;font-size:13px}
+  .modeBar .sep,.modeBar .orbitHint{display:none}
 }

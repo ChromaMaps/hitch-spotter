@@ -39,7 +39,7 @@ function cycleView(){
 }
 function adjustHookView(dx,dy){
   if(V3.mode==='pov'){ V3.yawOff=clamp(V3.yawOff-dx*0.004,-2.6,2.6); V3.pitchOff=clamp(V3.pitchOff-dy*0.004,-1,0.9); }
-  else { HC.az=(HC.az-dx*0.006)%(2*Math.PI); HC.el=clamp(HC.el+dy*0.005,-1.3,1.3); }
+  else { HC.az=(HC.az-dx*0.006)%(2*Math.PI); HC.el=clamp(HC.el+dy*0.005,-0.32,1.22); }
 }
 function zoomHookView(delta){ HC.zoom=clamp(HC.zoom*Math.exp(delta),0.66,2.25); }
 

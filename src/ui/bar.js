@@ -17,6 +17,7 @@ export function barSync() {
   const m = driveActive() ? 'driver' : (V3.on ? V3.mode : 'top');
   if (m === shown) return; shown = m;
   for (const b of seg) b.setAttribute('aria-pressed', String(b.dataset.view === m));
+  document.querySelectorAll('#spotNav button[data-sview]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sview === m)));
 }
 
 const more = $('moreBtn'), menu = $('moreMenu');

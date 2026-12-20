@@ -56,26 +56,65 @@
   <div id="camBar"><div id="camDot"></div><div><div id="camTxt">Camera starting…</div><div id="camSub"></div></div><span class="sp"></span><button id="camMinBtn" type="button" title="Show or hide the camera picture">Hide</button></div>
 </div>
 
-<nav id="hookNav" class="panel ui" aria-label="Hookup workspace"><strong id="hookTitle">Hookup</strong><div id="hookViewSeg" class="seg" role="group" aria-label="Hookup view"><button type="button" data-hview="close" aria-pressed="true" title="Drag to orbit around the coupler, scroll to zoom">Orbit</button><button type="button" data-hview="side" aria-pressed="false" title="Side profile of coupler and ball">Side</button><button type="button" data-hview="top" aria-pressed="false" title="Top-down close-up of the hitch">Top close-up</button><button type="button" data-hview="pov" aria-pressed="false" title="First-person hands view">Hands</button></div><button id="viewMenu" aria-controls="viewDrawer" aria-expanded="false">More views</button><button id="checkMenu" aria-controls="side" aria-expanded="false">Checklist</button><button id="mainMenu" aria-controls="hookMenu" aria-expanded="false">Menu</button></nav>
+<nav id="spotNav" class="panel ui modeBar" aria-label="Spotter workspace">
+  <strong class="brand">Hitch Spotter</strong>
+  <div class="seg modeSeg" role="group" aria-label="Mode">
+    <button type="button" data-mode="spotter" aria-pressed="true">Spotter</button>
+    <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
+    <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="seg" role="group" aria-label="Spotter view">
+    <button type="button" data-sview="top" aria-pressed="true">Top</button>
+    <button type="button" data-sview="pov" aria-pressed="false">POV</button>
+    <button type="button" data-sview="chase" aria-pressed="false">3D</button>
+  </div>
+  <span class="sp"></span>
+  <button type="button" data-nav="restart">Restart</button>
+  <button type="button" data-nav="menu">Start menu</button>
+</nav>
+<nav id="hookNav" class="panel ui modeBar" aria-label="Hookup workspace">
+  <strong id="hookTitle" class="brand">Hitch Spotter</strong>
+  <div class="seg modeSeg" role="group" aria-label="Mode">
+    <button type="button" data-mode="spotter" aria-pressed="false">Spotter</button>
+    <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
+    <button type="button" data-mode="hookup" aria-pressed="true">Hookup</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <span class="orbitHint">Drag to orbit · Scroll to zoom</span>
+  <span class="sp"></span>
+  <button id="viewMenu" aria-controls="viewDrawer" aria-expanded="false">Views</button>
+  <button id="checkMenu" aria-controls="side" aria-expanded="false">Checklist</button>
+  <button id="mainMenu" aria-controls="hookMenu" aria-expanded="false">Menu</button>
+</nav>
+<div id="hookBubble" class="panel ui" role="status" aria-live="polite" hidden>
+  <div class="hbTop"><span id="hbStep">Step 1/9</span><span id="hbHint" class="hbHint"></span></div>
+  <div id="hbTitle" class="hbTitle">Lower the coupler</div>
+  <div id="hbWhy" class="hbWhy"></div>
+  <button id="hbAct" type="button" class="primary">Hold to crank</button>
+</div>
 <section id="viewDrawer" class="panel ui hookDrawer" aria-label="Camera views" hidden><label for="hookAngle">Perspective</label><select id="hookAngle"><option value="pov">First person</option><option value="side">Side orbit</option><option value="close">Hitch close-up</option><option value="high">High angle</option><option value="top">Top</option></select><button id="resetAngle">Reset view</button><small>V: cycle views · Drag or arrows: look · Scroll or + / −: zoom</small></section>
 <section id="hookMenu" class="panel ui hookDrawer" aria-label="Hookup options" hidden><button id="menuGuide" aria-pressed="true">Guide: On</button><button id="guideDetails" type="button" aria-pressed="false">Show guide details</button><button id="sceneOnly" type="button" aria-pressed="false">Clean view</button><button id="allControls" aria-controls="bar" aria-expanded="false">All controls</button><button data-proxy="sameBtn">Restart</button><button data-proxy="newBtn">Backing setup</button><button data-proxy="helpBtn">Help</button></section>
 <div id="driveFrame" aria-hidden="true"></div>
 <div id="cabInterior" aria-hidden="true"><div class="cabGlass"></div><div class="cabDash"></div><div class="cabWheel"><i></i></div><div class="cabVent left"></div><div class="cabVent right"></div></div><div id="cabBezel" aria-hidden="true"></div>
-<nav id="driveBar" class="panel ui" aria-label="Driver mode controls">
-  <strong id="driveLabel">Driver seat</strong>
+<nav id="driveBar" class="panel ui modeBar" aria-label="Driver mode controls">
+  <strong id="driveLabel" class="brand">Hitch Spotter</strong>
+  <div class="seg modeSeg" role="group" aria-label="Mode">
+    <button type="button" data-mode="spotter" aria-pressed="false">Spotter</button>
+    <button type="button" data-mode="driver" aria-pressed="true">Driver</button>
+    <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
   <div class="seg" role="group" aria-label="Cab glance">
     <button id="cabLeft" type="button" title="Glance left (Q)">Left mirror</button>
     <button id="cabDash" type="button" title="Look at the dash screen (C)">Dash</button>
     <button id="cabRight" type="button" title="Glance right (E)">Right mirror</button>
     <button id="cabRear" class="sw3only" type="button" title="Look back over your shoulder (X)">Look back</button>
   </div>
-  <span class="sep" aria-hidden="true"></span>
-  <button id="toSpotterBtn" type="button" title="Switch to Spotter / Top / 3D view (keeps your position)">Spotter view</button>
-  <button id="toHookupBtn" type="button" class="hookupJump" title="Switch directly to trailer hookup">Hookup ▶</button>
+  <span class="sp"></span>
   <button id="driveView" type="button" title="Cycle dash, full-screen rear camera, and chase view (V)">Next view <kbd>V</kbd></button>
   <button id="headBtn" class="sw3only" type="button" aria-pressed="false" title="Webcam head tracking (T). Z recentres.">Head track</button>
   <button id="aiBtn" class="sw3only" type="button" aria-pressed="true" title="Show what the spotter is signalling">Spotter cue</button>
-  <span class="sep" aria-hidden="true"></span>
   <button id="driveRestart" type="button">Restart</button>
   <button id="driveExit" type="button">Start menu</button>
 </nav>

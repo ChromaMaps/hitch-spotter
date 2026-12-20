@@ -196,11 +196,13 @@ export function makeTrailer() {
     const k = Math.min(1, dt * 9);
     latchA += ((h.latched ? 0 : -0.62) - latchA) * k; latch.rotation.z = latchA;
     pinIn.visible = h.pinned; pinHang.visible = !h.pinned;
-    stowA += ((h.stowed ? -Math.PI / 2 : 0) - stowA) * k; if (Math.abs(stowA) < 0.002) stowA = 0;
-    jack.rotation.z = stowA; stowLeg.visible = stowA !== 0; leg.visible = foot.visible = stowA === 0;
+    stowA += ((h.stowed ? 1 : 0) - stowA) * k;
+    jack.rotation.z = 0; stowLeg.visible = false; leg.visible = foot.visible = true;
     crank.rotation.z = h.crankPh;
-    if (stowA === 0) {                                              // inner leg from the foot (on the ground or lifted) up into the outer tube
-      const tb = PIV_Y - 0.09 - dropAt(JX, d), fy = g.foot, y0 = fy + 0.04, y1 = tb + 0.12;
+    {                                                                 // vertical retract: leg and foot telescope smoothly up inside the outer tube (no sideways swing)
+      const tb = PIV_Y - 0.09 - dropAt(JX, d);
+      const fy = g.foot + stowA * Math.max(0, (tb - 0.055) - g.foot);
+      const y0 = fy + 0.04, y1 = tb + 0.12;
       leg.position.set(JX, (y0 + y1) / 2, JY); leg.scale.y = Math.max(0.02, y1 - y0);
       foot.position.set(JX, fy, JY);
     }

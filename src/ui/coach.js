@@ -19,7 +19,7 @@ function lessonCue(h,g,next){
     case 'pinned': return cue('Secure the latch','Press P','The pin keeps the latch from opening.','hkPin');
     case 'stowed': return g.foot<HK.STOWLIFT
       ?cue('Raise the jack foot','Hold J','Retract the foot until there is enough clearance to stow the jack.','hkDown')
-      :cue('Stow the jack','Release J, then press T','The foot is clear. Swing the jack into its travel position.','hkStow');
+      :cue('Stow the jack','Release J, then press T','The foot is clear. Retract the jack straight up inside the tube for travel clearance.','hkStow');
     case 'chains': {
       if(h.sel){ const other=h.sel==='D'?'P':'D';
         return cue('Cross the '+side(h.sel)+'-side chain','Press '+num(other),'You are holding the '+side(h.sel)+'-side chain. Attach it to the opposite loop. Press Esc to put the chain down without attaching it.',btn(other)); }
@@ -79,7 +79,7 @@ function hookHud(){
   const nDone=STEPS.filter(s=>s.req&&stepDone(s.k)).length, nReq=STEPS.filter(s=>s.req).length;
   $('hookCount').textContent=`${nDone} of ${nReq} required steps done`;
   const summary=`Checklist (${nDone}/${nReq})`; if($('checkMenu').textContent!==summary) $('checkMenu').textContent=summary;
-  const title=G.practiceOnly?'Hookup practice':'Trailer hookup'; if($('hookTitle').textContent!==title) $('hookTitle').textContent=title;
+  const title='Hitch Spotter'; if($('hookTitle').textContent!==title) $('hookTitle').textContent=title;
   $('hookErr').innerHTML=h.log.filter(l=>l.kind==='err').slice(-4).map(l=>`<li>${l.msg}</li>`).join('')||'<li class="none">No mistakes yet.</li>';
   $('hkJack').textContent=h.stowed?'stowed':g.foot>0.005?`foot ${Math.round(g.foot*100)} cm up`:g.seated?'on ball, foot down':`coupler ${Math.round((HK.SEAT-h.L)*100)} cm above ball`;
   $('hkLoad').textContent=g.weight?'truck':g.seated?'shared':'jack';

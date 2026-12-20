@@ -39,8 +39,8 @@ function driveDisplay(){
   document.body.classList.toggle('mirror-left',mirrorActive()&&G.drivePerspective==='left'&&!sw);
   document.body.classList.toggle('mirror-right',mirrorActive()&&G.drivePerspective==='right'&&!sw);
   if(cabActive()) $('cabInterior').style.setProperty('--wheel-turn',`${S.tk.d*135}deg`);
-  const labels={dash:'Driver seat · dash screen',left:'Driver seat · left mirror',right:'Driver seat · right mirror',rear:'Driver seat · looking back',full:'Backup camera · full screen',outside:'Exterior chase view'};
-  const label=V3.on?labels[G.drivePerspective]:'Top view (2D)';
+  const labels={dash:'Hitch Spotter',left:'Hitch Spotter',right:'Hitch Spotter',rear:'Hitch Spotter',full:'Hitch Spotter',outside:'Hitch Spotter'};
+  const label=V3.on?labels[G.drivePerspective]:'Hitch Spotter';
   if($('driveLabel').textContent!==label) $('driveLabel').textContent=label;
   for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right'],['cabRear','rear']]){
     const btn=$(id), active=String(V3.on&&G.drivePerspective===mode);
@@ -82,6 +82,23 @@ function jumpToHookup(){
 }
 $('toHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
 $('barHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
+// unified persistent top bar mode switcher across Spotter / Driver / Hookup
+document.querySelectorAll('.modeSeg button[data-mode]').forEach(b=>b.addEventListener('click',()=>{
+  const m=b.dataset.mode;
+  if(m==='hookup'){ jumpToHookup(); }
+  else if(m==='driver'){
+    if(hookOn()){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
+    enterDriverView();
+  } else {
+    if(hookOn()){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
+    if(driveActive()) leaveDriverView('top');
+    else setView('top',true,false);
+  }
+  b.blur();
+}));
+document.querySelectorAll('#spotNav button[data-sview]').forEach(b=>b.addEventListener('click',()=>{ setView(b.dataset.sview); b.blur(); }));
+document.querySelectorAll('#spotNav button[data-nav="restart"]').forEach(b=>b.addEventListener('click',()=>{ restart(); b.blur(); }));
+document.querySelectorAll('#spotNav button[data-nav="menu"]').forEach(b=>b.addEventListener('click',()=>{ $('driveExit').click(); b.blur(); }));
 window.addEventListener('keydown',e=>{
   if(!driveActive()||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea,[contenteditable]')||document.querySelector('.modal.open')) return;
   const mode={q:'left',c:'dash',e:'right',x:R.world?'rear':null}[e.key.toLowerCase()];

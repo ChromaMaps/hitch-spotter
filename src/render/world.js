@@ -26,7 +26,6 @@ import { HAND } from '../input/hands.js';
 import { headStep, HEAD } from '../input/head.js';
 import { G } from '../sim/state.js';
 import { driveActive } from '../ui/controls.js';
-import { hookHandLimbs } from './hands.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const w3 = (x, y, z) => new THREE.Vector3(x, z, y);   // sim point to three
@@ -394,9 +393,8 @@ function render(dt) {
     else if (kind === 'top') { const va = topCamera(dt); centreX = (va.x0 + va.x1) / 2; centreY = (va.y0 + va.y1) / 2; }
     else legacyCamera(dt);
   }
-  // first-person hands
-  if (kind === 'pov' && hookOn()) fp.push(...hookHandLimbs(dt, performance.now() / 1000).filter(L => L.col !== '#ff7a1a'));   // forearms and gloves; upper arms would fill the screen
-  else if (kind === 'pov') {
+  // first-person hands (spotter mode only — removed in hookup for a clean unobstructed view)
+  if (kind === 'pov' && !hookOn()) {
     const yaw = Math.atan2(V3.look[1] - V3.eye[1], V3.look[0] - V3.eye[0]);
     const hf = 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * w / h);
     const shift = Math.atan((centreX - w / 2) / (w / 2) * Math.tan(hf / 2));       // arms sit in the free part of the screen, not under the side panel
