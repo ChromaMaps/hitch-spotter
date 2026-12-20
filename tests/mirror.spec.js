@@ -21,9 +21,8 @@ test('each spotter signal shows in the left mirror', async ({ page }) => {
       const bx = t.x + Math.cos(t.ph) * dist - Math.sin(t.ph) * lat, by = t.y + Math.sin(t.ph) * dist + Math.cos(t.ph) * lat;
       S.tk = { x: bx + h.TK.ball * Math.cos(th), y: by + h.TK.ball * Math.sin(th), th, v: 0, d: 0 };
     }, s);
-    await page.waitForTimeout(1200);
-    const ai = await page.evaluate(() => window.__hitch.R.world.AI.sig);
-    expect(ai).toBe(sig);
+    await expect.poll(() => page.evaluate(() => window.__hitch.R.world.AI.sig)).toBe(sig);
+    await page.waitForTimeout(400);
     await page.screenshot({ path: `test-results/mirror-${sig}.png` });
   }
   expect(errors).toEqual([]);

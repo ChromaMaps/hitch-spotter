@@ -268,7 +268,9 @@ body.driver-mode #driveKeys{display:flex;flex-wrap:wrap;justify-content:center;g
 
 #bar .seg button[data-view="driver"]{border-left:1px solid var(--line);color:#b8f5e6}
 #bar .seg button[data-view="driver"][aria-pressed=true]{background:rgba(57,198,165,.2);color:#e6fff8;box-shadow:inset 0 -2px 0 var(--go)}
-@media (max-width:960px){
+@media (max-width:1120px){
+  #driveBar{gap:5px;padding:6px 8px}
+  #driveBar button,#driveBar .seg button{padding:5px 8px;font-size:13px}
   #driveBar .sep{display:none}
   #driveBar #driveLabel{flex-basis:100%;margin-bottom:2px}
 }
