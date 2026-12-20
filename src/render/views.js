@@ -18,7 +18,7 @@ function setView(m,quiet,remember=true){
   S.cam.init=false; if(!quiet) toast(m==='pov'?'<b>Spotter view</b>: what you see standing by the trailer. Drag to look around.':m==='chase'?'<b>3D view</b>: drag to orbit, scroll to zoom.':'<b>Top view</b>',2200);
 }
 const HOOK_ANGLES=['pov','side','close','high','top'];
-const HOOK_ORBITS={side:[1.62,0.14,1.55],close:[1.05,0.34,1.15],high:[1.78,1.18,2.6]};
+const HOOK_ORBITS={side:[1.62,0.14,1.55],close:[-1.95,0.62,1.55],high:[1.78,1.18,2.6]};
 const HC={angle:'pov',az:0,el:0,zoom:1};
 function resetHookView(){
   HC.az=HC.el=V3.yawOff=V3.pitchOff=0; HC.zoom=1; V3.drag=null;

@@ -194,7 +194,8 @@ export function makeTrailer() {
     const d = g.d, ang = Math.atan2(d, -AXLE);                      // tongue drop about the axle
     body.rotation.z = -ang; body.position.set(AXLE * (1 - Math.cos(ang)), AXLE * Math.sin(ang), 0);   // pivot about the axle
     const k = Math.min(1, dt * 9);
-    latchA += ((h.latched ? 0 : -0.62) - latchA) * k; latch.rotation.z = latchA;
+    const kl = Math.min(1, dt * 2.8);
+    latchA += ((h.latched ? 0 : -0.62) - latchA) * kl; latch.rotation.z = latchA;
     pinIn.visible = h.pinned; pinHang.visible = !h.pinned;
     stowA += ((h.stowed ? 1 : 0) - stowA) * k;
     jack.rotation.z = 0; stowLeg.visible = false; leg.visible = foot.visible = true;
