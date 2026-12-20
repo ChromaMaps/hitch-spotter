@@ -301,6 +301,7 @@ body.tire-mode :is(#bar,#side,#stage,#driveKeys){display:none!important}
 #tireBubble .hbTitle{font-size:16px;font-weight:700;color:var(--ink);line-height:1.25}
 #tireBubble .hbWhy{font-size:13px;color:#c9d5e0;line-height:1.35;margin-top:3px}
 #tireBubble .tbStar{display:flex;gap:6px;margin-top:8px}
+#tireBubble .tbStar[hidden]{display:none}
 #tireBubble .tbStar .dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);color:var(--mute);border:1px solid var(--line)}
 #tireBubble .tbStar .dot.on{background:var(--go);color:#0b1412;border-color:var(--go)}
 #tireBubble #tbAct{margin-top:10px;width:100%;padding:7px 10px;font-size:14px;background:var(--go);border-color:var(--go);color:#0b1412;font-weight:700;touch-action:none}

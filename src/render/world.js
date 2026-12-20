@@ -182,10 +182,13 @@ for (const dx of [-0.46, 0.46]) {
 const jackMat = new THREE.MeshStandardMaterial({ color: '#c8352a', roughness: 0.45, metal: 0.35 });
 const steelMat = new THREE.MeshStandardMaterial({ color: '#8f9aa3', roughness: 0.35, metal: 0.75 });
 const floorJack = new THREE.Group(); floorJack.position.set(0.32, 0, -0.82); tireRig.add(floorJack);
-floorJack.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.56), jackMat), { position: new THREE.Vector3(0, 0.06, -0.18), castShadow: true }));
+const jackBase = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.56), jackMat);
+jackBase.position.set(0, 0.06, -0.18); jackBase.castShadow = true; floorJack.add(jackBase);
 const jackArm = new THREE.Group(); jackArm.position.set(0, 0.10, 0.02); floorJack.add(jackArm);
-jackArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.34), jackMat), { position: new THREE.Vector3(0, 0, -0.12), castShadow: true }));
-jackArm.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), steelMat), { position: new THREE.Vector3(0, 0.03, -0.02), castShadow: true }));
+const jackBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.34), jackMat);
+jackBeam.position.set(0, 0, -0.12); jackBeam.castShadow = true; jackArm.add(jackBeam);
+const jackPad = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), steelMat);
+jackPad.position.set(0, 0.03, -0.02); jackPad.castShadow = true; jackArm.add(jackPad);
 const jackHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.92, 12), steelMat);
 jackHandle.position.set(0, 0.48, -0.58); jackHandle.rotation.x = 0.38; jackHandle.castShadow = true; floorJack.add(jackHandle);
 // 6 interactive hub lug nuts (color shows star-pattern torque progress)

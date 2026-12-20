@@ -95,11 +95,13 @@ function driveDisplay(){
         if(next.k==='torque'){
           star.hidden=false;
           star.innerHTML=[0,1,2,3,4,5].map(i=>`<span class="dot${S.tire.torqued.includes(i)?' on':''}">${i+1}</span>`).join('');
-        } else star.hidden=true;
+        } else { star.hidden=true; star.innerHTML=''; }
       } else {
         $('tbTitle').textContent='Tire changed safely';
         $('tbWhy').textContent='Remove the wheel chock and stow the flat tire and tools before driving.';
-        $('tbStar').hidden=true;
+        const star=$('tbStar');
+        star.hidden=false;
+        star.innerHTML=[0,1,2,3,4,5].map(i=>`<span class="dot on">${i+1}</span>`).join('');
         $('tbAct').hidden=false;
         $('tbAct').textContent='Practice again';
       }
