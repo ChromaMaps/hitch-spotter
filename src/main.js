@@ -23,6 +23,7 @@ import { setView } from './render/views.js';
 import { DRV, STEPS, TK, TR } from './sim/constants.js';
 import { driverStep, recordSignals } from './sim/driver.js';
 import { TOW_CFG, initTow, towMetrics, towStep } from './sim/tow.js';
+import { TIRE_STEPS, initTire, tireAct, tireNextStep, tireStep } from './sim/tire.js';
 import { ballPos, collision, offset, spotterHit, spotterPose } from './sim/geometry.js';
 import { act, crankStep, hookGeom, hookOn, hotspots, stepDone } from './sim/hookup.js';
 import { G, S } from './sim/state.js';
@@ -39,6 +40,7 @@ import { newSetup, restart, setEasy } from './ui/session.js';
 function step(dt){
   syncSignals(); if(S.state==='hookup'){ S.t+=dt; crankStep(dt); }
   if(G.started && S.state==='tow'){ S.t+=dt; towStep(dt); }
+  if(G.started && S.state==='tire'){ S.t+=dt; tireStep(dt); }
   if(G.started && S.state==='run'){
     S.t+=dt; recordSignals(); driverStep(dt);
     const hit=collision()||(spotterHit()?'The truck hit you. Stand on the driver\'s side, clear of the truck\'s path.':null); if(hit){ S.state='crash'; S.tk.v=0; clunk(); blip(140,.4,.4,0,'sawtooth',.4); showResult(hit); }
@@ -87,6 +89,6 @@ import('./render/world.js').then(m=>{ R.world=m.WORLD; document.body.classList.a
   .catch(e=>{ console.warn('World renderer unavailable, using the classic views',e); });
 // test hooks: drive the sim headlessly, or replay a Wave Lab recording through the beckon engine
 window.__hitch={toast,hookOn,view3Centre,R,G,driveInfo:()=>({active:driveActive(),perspective:G.drivePerspective,driverMode:G.driverMode}),setPerspective:m=>chooseDriverView(m),startDrive:()=>$('driveStart').click(),
-  hook:()=>S.hook,act,startHookup,startTow:initTow,towMetrics,TOW_CFG,hookGeom,STEPS,stepDone,hotspots,V3,setView,setHookAngle,HC,render3d,spotterPose,ARMS,CHAR,S,setEasy,MOD,PROPS,orderBoxes,step,offset,collision,newSetup,restart,ballPos,TK,TR,DRV,HAND,handFrame,setStarted:v=>G.started=v,
+  hook:()=>S.hook,act,startHookup,startTow:initTow,startTire:initTire,tireAct,tireNextStep,TIRE_STEPS,towMetrics,TOW_CFG,hookGeom,STEPS,stepDone,hotspots,V3,setView,setHookAngle,HC,render3d,spotterPose,ARMS,CHAR,S,setEasy,MOD,PROPS,orderBoxes,step,offset,collision,newSetup,restart,ballPos,TK,TR,DRV,HAND,handFrame,setStarted:v=>G.started=v,
   replay:rec=>{ BeckonEngine.setAR(rec.ar||16/9); HAND.E=BeckonEngine.newEngine(); HAND.out=null; HAND.replay={rec,i:0,w0:performance.now()/1000}; }};
 requestAnimationFrame(frame);

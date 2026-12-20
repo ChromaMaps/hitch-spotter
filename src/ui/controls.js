@@ -9,6 +9,7 @@ import { TK } from '../sim/constants.js';
 import { offset } from '../sim/geometry.js';
 import { hookOn } from '../sim/hookup.js';
 import { initTow, towMetrics } from '../sim/tow.js';
+import { TIRE_STEPS, initTire, tireAct, tireNextStep } from '../sim/tire.js';
 import { G, S } from '../sim/state.js';
 import { $, toast } from './dom.js';
 import { startHookup } from './hookup.js';
@@ -34,8 +35,10 @@ const cabActive=()=>V3.on&&driveActive()&&(G.drivePerspective==='dash'||mirrorAc
 function driveDisplay(){
   const sw=swOn();
   const isTow=S.state==='tow';
+  const isTire=S.state==='tire';
   document.body.classList.toggle('sw3on',sw);
   document.body.classList.toggle('tow-mode',isTow);
+  document.body.classList.toggle('tire-mode',isTire);
   document.body.classList.toggle('driver-mode',driveActive());
   document.body.classList.toggle('driver-camera',backupActive()&&G.drivePerspective==='full');
   document.body.classList.toggle('driver-cab',cabActive()&&!sw);
@@ -69,6 +72,37 @@ function driveDisplay(){
       $('towAng').textContent=angTxt;
       $('towAng').className=S.tow.jackknife?'bad':S.tow.warn?'warn':'ok';
       $('towMsg').textContent=status;
+    }
+  }
+  // sync Tire change floating tutorial bubble
+  const tb=$('tireBubble');
+  if(tb){
+    if(!isTire||!S.tire){ tb.hidden=true; }
+    else {
+      tb.hidden=false;
+      const next=tireNextStep();
+      const doneIdx=next?TIRE_STEPS.findIndex(s=>s.k===next.k):8;
+      $('tbStep').textContent=next?`Step ${doneIdx+1} of 8`:'Complete';
+      $('tbErr').textContent=S.tire.errs.length?`${S.tire.errs.length} mistake${S.tire.errs.length===1?'':'s'}`:'No mistakes';
+      if(next){
+        $('tbTitle').textContent=next.title;
+        $('tbWhy').textContent=next.why;
+        const btn=$('tbAct');
+        btn.hidden=false;
+        const lbl=next.k==='torque'?`Torque next lug (${S.tire.torqued.length+1}/6)`:next.btn;
+        if(btn.textContent!==lbl) btn.textContent=lbl;
+        const star=$('tbStar');
+        if(next.k==='torque'){
+          star.hidden=false;
+          star.innerHTML=[0,1,2,3,4,5].map(i=>`<span class="dot${S.tire.torqued.includes(i)?' on':''}">${i+1}</span>`).join('');
+        } else star.hidden=true;
+      } else {
+        $('tbTitle').textContent='Tire changed safely';
+        $('tbWhy').textContent='Remove the wheel chock and stow the flat tire and tools before driving.';
+        $('tbStar').hidden=true;
+        $('tbAct').hidden=false;
+        $('tbAct').textContent='Practice again';
+      }
     }
   }
 }
@@ -117,15 +151,46 @@ function enterTowMode(scenario='straight'){
   driveDisplay();
   toast(scenario==='alley'?'<b>90° alley dock</b>: sight-side turn into the bay. Pull ahead (↑) anytime to straighten.':'<b>Straight back</b>: reverse the trailer into the green target bay.',2600);
 }
+function enterTireMode(){
+  for(const k in S.sig) S.sig[k]=false;
+  document.body.classList.remove('hookup');
+  $('result').style.display='none';
+  G.started=true;
+  G.driverMode=false;
+  initTire();
+  setView('chase',true,false);
+  driveDisplay();
+  toast('<b>Tire change</b>: follow the safety order on the bubble. Drag to orbit around the wheel.',2800);
+}
+const tbAct=$('tbAct');
+if(tbAct){
+  let pumpHold=false;
+  const stopPump=()=>{ if(pumpHold){ pumpHold=false; if(S.tire&&S.tire.pumping>0) S.tire.pumping=0; } };
+  tbAct.addEventListener('pointerdown',e=>{
+    const next=tireNextStep();
+    if(next&&next.k==='jack'&&e.button===0){ e.preventDefault(); initAudio(); pumpHold=true; S.tire.pumping=1; tbAct.setPointerCapture?.(e.pointerId); }
+  });
+  for(const ev of ['pointerup','pointercancel','lostpointercapture']) tbAct.addEventListener(ev,stopPump);
+  tbAct.addEventListener('click',e=>{
+    if(e.detail&&S.tire?.pumping>0) return;
+    const next=tireNextStep();
+    if(!next){ enterTireMode(); return; }
+    if(next.k==='jack') tireAct('jack');
+    else tireAct(next.k);
+  });
+}
+$('tireRestart')?.addEventListener('click',e=>{ enterTireMode(); e.currentTarget.blur(); });
+$('tireMenu')?.addEventListener('click',e=>{ $('driveExit').click(); e.currentTarget.blur(); });
 document.querySelectorAll('.modeSeg button[data-mode]').forEach(b=>b.addEventListener('click',()=>{
   const m=b.dataset.mode;
-  if(m==='tow'){ enterTowMode(S.tow?.scenario||'straight'); }
+  if(m==='tire'){ enterTireMode(); }
+  else if(m==='tow'){ enterTowMode(S.tow?.scenario||'straight'); }
   else if(m==='hookup'){ jumpToHookup(); }
   else if(m==='driver'){
-    if(hookOn()||S.state==='tow'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
+    if(hookOn()||S.state==='tow'||S.state==='tire'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
     enterDriverView();
   } else {
-    if(hookOn()||S.state==='tow'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
+    if(hookOn()||S.state==='tow'||S.state==='tire'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
     if(driveActive()) leaveDriverView('top');
     else setView('top',true,false);
   }

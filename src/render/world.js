@@ -16,6 +16,7 @@ import { PAL } from './art/kit.js';
 import { S } from '../sim/state.js';
 import { DRV, PASS, TK, LOOP, SOCKET } from '../sim/constants.js';
 import { towMetrics } from '../sim/tow.js';
+import { STAR_ORDER } from '../sim/tire.js';
 import { ballPos, offset, spotterPose, truckPoly, trailerBox, tk2tr } from '../sim/geometry.js';
 import { hookOn, hookGeom, lampOn } from '../sim/hookup.js';
 import { vehicleDyn } from './models.js';
@@ -169,12 +170,62 @@ for (const [cx, cz] of [[-1.6, -3.2], [1.6, -3.2], [-1.6, 3.2], [1.6, 3.2]]) {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.1, 12), coneBandMat); band.position.y = 0.30; cg.add(band);
   towBay.add(cg);
 }
+const tireRig = new THREE.Group(); tireRig.visible = false; scene.add(tireRig);
+// orange wheel chock at the opposite front-right tire (x=3.70, z=+0.89)
+const chockMat = new THREE.MeshStandardMaterial({ color: '#ff6a1a', roughness: 0.72 });
+const chockG = new THREE.Group(); chockG.visible = false; tireRig.add(chockG);
+for (const dx of [-0.46, 0.46]) {
+  const c = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.26), chockMat);
+  c.position.set(3.70 + dx, 0.07, 0.89); c.castShadow = true; chockG.add(c);
+}
+// rolling red floor jack beside driver-side rear frame rail
+const jackMat = new THREE.MeshStandardMaterial({ color: '#c8352a', roughness: 0.45, metal: 0.35 });
+const steelMat = new THREE.MeshStandardMaterial({ color: '#8f9aa3', roughness: 0.35, metal: 0.75 });
+const floorJack = new THREE.Group(); floorJack.position.set(0.32, 0, -0.82); tireRig.add(floorJack);
+floorJack.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.56), jackMat), { position: new THREE.Vector3(0, 0.06, -0.18), castShadow: true }));
+const jackArm = new THREE.Group(); jackArm.position.set(0, 0.10, 0.02); floorJack.add(jackArm);
+jackArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.34), jackMat), { position: new THREE.Vector3(0, 0, -0.12), castShadow: true }));
+jackArm.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), steelMat), { position: new THREE.Vector3(0, 0.03, -0.02), castShadow: true }));
+const jackHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.92, 12), steelMat);
+jackHandle.position.set(0, 0.48, -0.58); jackHandle.rotation.x = 0.38; jackHandle.castShadow = true; floorJack.add(jackHandle);
+// 6 interactive hub lug nuts (color shows star-pattern torque progress)
+const lugGroup = new THREE.Group(); tireRig.add(lugGroup);
+const lugMeshes = [];
+const lugGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.038, 6); lugGeo.rotateX(Math.PI / 2);
+for (let i = 0; i < 6; i++) {
+  const a = i / 6 * Math.PI * 2;
+  const m = new THREE.Mesh(lugGeo, new THREE.MeshStandardMaterial({ color: '#cbd2d9', roughness: 0.3, metal: 0.8 }));
+  m.position.set(Math.cos(a) * 0.105, Math.sin(a) * 0.105, 0);
+  lugGroup.add(m); lugMeshes.push(m);
+}
+// flat tire resting on ground once swapped
+const flatTire = new THREE.Group(); flatTire.visible = false; tireRig.add(flatTire);
+const flatMesh = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.12, 12, 24), new THREE.MeshStandardMaterial({ color: '#262a2e', roughness: 0.92 }));
+flatMesh.rotation.x = Math.PI / 2; flatMesh.position.set(-0.78, 0.12, -1.65); flatMesh.castShadow = true; flatTire.add(flatMesh);
+const flatRim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.18, 16), steelMat);
+flatRim.position.set(-0.78, 0.12, -1.65); flatTire.add(flatRim);
 
 // ---------- pose from the sim ----------
 const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
 function poseScene(dt, kind) {
   const tk = S.tk, tr = S.tr, g = hookGeom(), t = performance.now() / 1000, dyn = { ...vehicleDyn(), lamp: s => lamp(s) };
-  truck.root.position.set(tk.x, hookOn() ? g.tz : 0, tk.y); truck.root.rotation.y = -tk.th;
+  const tireOn = S.state === 'tire' && !!S.tire;
+  const liftY = tireOn ? S.tire.lift * 0.11 : 0;
+  truck.root.position.set(tk.x, hookOn() ? g.tz : liftY, tk.y); truck.root.rotation.y = -tk.th;
+  tireRig.visible = tireOn;
+  if (tireOn) {
+    chockG.visible = S.tire.chocked;
+    jackArm.position.y = 0.10 + liftY;
+    jackHandle.rotation.x = 0.38 + Math.sin(t * (S.tire.pumping ? 10 : 0)) * 0.18;
+    lugGroup.position.set(0, 0.42 + liftY, -1.045);
+    lugGroup.visible = !S.tire.lugsOff || S.tire.lugsOn;
+    const nextIdx = S.tire.lowered && !S.tire.done ? STAR_ORDER[S.tire.torqued.length] : -1;
+    lugMeshes.forEach((m, i) => {
+      const done = S.tire.torqued.includes(i);
+      m.material.color.set(done ? '#46f5a8' : i === nextIdx ? '#ff8a2b' : S.tire.broken ? '#ffd27a' : '#cbd2d9');
+    });
+    flatTire.visible = S.tire.swapped;
+  }
   truck.update(dt, { speed: tk.v, steer: tk.d, heading: tk.th, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
   driver.update(dt, 'sit', t);
   trailer.root.position.set(tr.x, 0, tr.y); trailer.root.rotation.y = -tr.ph;
@@ -195,7 +246,8 @@ function poseScene(dt, kind) {
   }
   const sp = spotterPose();
   spotter.root.position.set(sp.x, 0, sp.y); spotter.root.rotation.y = -sp.th;
-  spotter.root.visible = kind !== 'pov' && kind !== 'hookorbit' && S.state !== 'tow';   // during hookup the player is the spotter; in tow mode driver backs alone
+  spotter.root.visible = kind !== 'pov' && kind !== 'hookorbit' && S.state !== 'tow' && S.state !== 'tire';   // during hookup/tire/tow hide spotter
+  trailer.root.visible = S.state !== 'tire';
   spotter.update(dt, hookOn() ? 'none' : spotterSignal(), t);
   const b = ballPos(); P.ball.set(b[0], .57, b[1]);
   P.coup.set(tr.x, .69 - g.d, tr.y);
@@ -419,6 +471,7 @@ function drawGuides(g, w, h, cam, mirror, clear = true) {
 // ---------- main render ----------
 let kind = 'top';
 function viewKind() {
+  if (S.state === 'tire') return 'tire';
   if (driveActive()) { const p = G.drivePerspective; return ['dash', 'left', 'right', 'rear'].includes(p) ? 'cab' : p === 'full' ? 'full' : 'chase'; }
   if (hookOn()) return HC.angle === 'top' ? 'top' : HC.angle === 'pov' ? 'pov' : 'hookorbit';
   return V3.mode === 'top' ? 'top' : V3.mode === 'pov' ? 'pov' : 'orbit';
@@ -437,7 +490,13 @@ function render(dt) {
   if (kind === 'cab') { cabCamera(dt, G.drivePerspective); renderMirrors(); centreX = w / 2; }
   else {
     MIR.back.visible = MIR.backHud.visible = false;
-    if (kind === 'chase') { chaseCamera(); centreX = w / 2; }
+    if (kind === 'tire') {
+      const o = V3.orbit, az = o.az + 0.65, el = clamp(o.el - 0.14, 0.08, 1.35), r = clamp(o.r * 0.17, 1.25, 3.8);
+      const c = w3(0.05, -0.92, 0.44 + (S.tire ? S.tire.lift * 0.06 : 0));
+      camera.position.set(c.x + Math.cos(az) * Math.cos(el) * r, c.y + Math.sin(el) * r, c.z - Math.sin(az) * Math.cos(el) * r);
+      camera.lookAt(c); camera.fov = 48; camera.near = .06; centreX = w / 2;
+    }
+    else if (kind === 'chase') { chaseCamera(); centreX = w / 2; }
     else if (kind === 'full') { poseBackCam(camera); camera.fov = BACKCAM.fov; camera.near = .05; centreX = w / 2; }
     else if (kind === 'top') { const va = topCamera(dt); centreX = (va.x0 + va.x1) / 2; centreY = (va.y0 + va.y1) / 2; }
     else legacyCamera(dt);

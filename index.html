@@ -63,6 +63,7 @@
     <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
     <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
     <button type="button" data-mode="tow" aria-pressed="false">Tow</button>
+    <button type="button" data-mode="tire" aria-pressed="false">Tire</button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <div class="seg" role="group" aria-label="Spotter view">
@@ -81,6 +82,7 @@
     <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
     <button type="button" data-mode="hookup" aria-pressed="true">Hookup</button>
     <button type="button" data-mode="tow" aria-pressed="false">Tow</button>
+    <button type="button" data-mode="tire" aria-pressed="false">Tire</button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <span class="orbitHint">Drag to orbit · Scroll to zoom</span>
@@ -106,6 +108,7 @@
     <button type="button" data-mode="driver" aria-pressed="true">Driver</button>
     <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
     <button type="button" data-mode="tow" aria-pressed="false">Tow</button>
+    <button type="button" data-mode="tire" aria-pressed="false">Tire</button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <div class="seg" role="group" aria-label="Cab glance">
@@ -128,6 +131,7 @@
     <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
     <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
     <button type="button" data-mode="tow" aria-pressed="true">Tow</button>
+    <button type="button" data-mode="tire" aria-pressed="false">Tire</button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <div class="seg" role="group" aria-label="Scenario">
@@ -145,6 +149,28 @@
   <button id="towRestart" type="button">Restart</button>
   <button id="towMenu" type="button">Start menu</button>
 </nav>
+<nav id="tireBar" class="panel ui modeBar" aria-label="Tire change controls">
+  <strong class="brand">Hitch Spotter</strong>
+  <div class="seg modeSeg" role="group" aria-label="Mode">
+    <button type="button" data-mode="spotter" aria-pressed="false">Spotter</button>
+    <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
+    <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
+    <button type="button" data-mode="tow" aria-pressed="false">Tow</button>
+    <button type="button" data-mode="tire" aria-pressed="true">Tire</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <span class="orbitHint">Drag to orbit · Scroll to zoom</span>
+  <span class="sp"></span>
+  <button id="tireRestart" type="button">Restart</button>
+  <button id="tireMenu" type="button">Start menu</button>
+</nav>
+<div id="tireBubble" class="panel ui" role="status" aria-live="polite" hidden>
+  <div class="hbTop"><span id="tbStep">Step 1 of 8</span><span id="tbErr" class="hbHint"></span></div>
+  <div id="tbTitle" class="hbTitle">Chock the opposite wheel</div>
+  <div id="tbWhy" class="hbWhy"></div>
+  <div id="tbStar" class="tbStar" hidden></div>
+  <button id="tbAct" type="button" class="primary">Place wheel chock</button>
+</div>
 <div id="towCue" class="panel ui" role="status" aria-live="polite">
   <span id="towAng" class="ok">Hitch 0° straight</span>
   <span id="towMsg">Hand at bottom of wheel: ← sends trailer left · → sends trailer right</span>

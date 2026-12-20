@@ -286,11 +286,25 @@ body.driver-mode #driveKeys{display:flex;flex-wrap:wrap;justify-content:center;g
 .modeBar .orbitHint{font-size:13px;color:var(--mute);white-space:nowrap}
 
 #spotNav{display:flex}
-body.driver-mode #spotNav,body.hookup #spotNav{display:none}
-#driveBar,#hookNav,#towBar{display:none}
-body.driver-mode:not(.tow-mode) #driveBar{display:flex}
+body.driver-mode #spotNav,body.hookup #spotNav,body.tire-mode #spotNav,body.tow-mode #spotNav{display:none}
+#driveBar,#hookNav,#towBar,#tireBar{display:none}
+body.driver-mode:not(.tow-mode):not(.tire-mode) #driveBar{display:flex}
 body.tow-mode #towBar{display:flex}
+body.tire-mode #tireBar{display:flex}
 body.hookup #hookNav{display:flex}
+body.tire-mode :is(#bar,#side,#stage,#driveKeys){display:none!important}
+
+#tireBubble{position:fixed;z-index:5;left:18px;bottom:20px;width:288px;padding:12px 14px;border-radius:13px;border-left:3px solid var(--go);box-shadow:0 14px 36px rgba(0,0,0,.5)}
+#tireBubble[hidden],body:not(.tire-mode) #tireBubble{display:none!important}
+#tireBubble .hbTop{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--go);font-weight:700;margin-bottom:4px}
+#tireBubble .hbHint{color:var(--mute);font-weight:600}
+#tireBubble .hbTitle{font-size:16px;font-weight:700;color:var(--ink);line-height:1.25}
+#tireBubble .hbWhy{font-size:13px;color:#c9d5e0;line-height:1.35;margin-top:3px}
+#tireBubble .tbStar{display:flex;gap:6px;margin-top:8px}
+#tireBubble .tbStar .dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);color:var(--mute);border:1px solid var(--line)}
+#tireBubble .tbStar .dot.on{background:var(--go);color:#0b1412;border-color:var(--go)}
+#tireBubble #tbAct{margin-top:10px;width:100%;padding:7px 10px;font-size:14px;background:var(--go);border-color:var(--go);color:#0b1412;font-weight:700;touch-action:none}
+#tireBubble #tbAct:hover{background:#4fd9b8;border-color:#4fd9b8}
 
 #towCue{display:none;position:fixed;bottom:56px;left:50%;transform:translateX(-50%);z-index:4;padding:8px 14px;border-radius:12px;gap:12px;align-items:center;font-size:13.5px;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.4)}
 body.tow-mode #towCue{display:flex}
