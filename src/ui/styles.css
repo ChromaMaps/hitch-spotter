@@ -236,3 +236,35 @@ body.hookup #bar :is(.pad,.tools){display:none}
 /* sentence-case panel labels instead of tracked capitals */
 #stage .lab,#side h2,.modal h3{text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--mute)}
 #stage .msg{font-size:19px;font-weight:700}
+
+/* ================= Unified Driver / Spotter UI polish ================= */
+button:focus-visible,select:focus-visible{outline:2px solid var(--hivis);outline-offset:2px}
+#start .card{border-top:3px solid var(--hivis);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+#start .btns button{padding:10px 16px;font-size:15.5px;font-weight:600}
+#start .btns button.primary{background:var(--hivis);border-color:var(--hivis);color:#0e1720}
+#start .btns button.primary:hover{background:#ff9c4d;border-color:#ff9c4d}
+#start .startNote{font-size:13.5px;color:var(--mute);line-height:1.45;margin-top:12px}
+
+#driveBar{padding:7px 10px;gap:8px;border-radius:14px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+#driveBar #driveLabel{font-size:14.5px;font-weight:700;letter-spacing:.01em;margin-right:auto;padding-left:4px}
+#driveBar .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:rgba(255,255,255,.03)}
+#driveBar .seg button{border:0;border-radius:0;padding:6px 11px;background:transparent;font-size:14px;white-space:nowrap}
+#driveBar .seg button+button{border-left:1px solid var(--line)}
+#driveBar .seg button[aria-pressed=true]{background:rgba(255,138,43,.2);color:#ffd8b8;box-shadow:inset 0 -2px 0 var(--hivis)}
+#driveBar .sep{width:1px;height:20px;background:var(--line);flex:none}
+#driveBar button{padding:6px 10px;font-size:14px;white-space:nowrap}
+#driveBar button[aria-pressed=true]:not(.seg button){background:rgba(57,198,165,.16);border-color:rgba(57,198,165,.6);color:#b8f5e6}
+#driveBar kbd{font-size:10.5px;padding:1px 4px;margin-left:3px;vertical-align:1px}
+#driveBar #toSpotterBtn{border-color:rgba(124,192,255,.4);background:rgba(124,192,255,.1)}
+#driveBar #toSpotterBtn:hover{background:rgba(124,192,255,.2)}
+
+body.driver-mode #driveKeys{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;padding:7px 14px;border-radius:12px;font-size:13px;color:var(--mute)}
+#driveKeys span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+#driveKeys kbd{color:var(--ink)}
+
+#bar .seg button[data-view="driver"]{border-left:1px solid var(--line);color:#b8f5e6}
+#bar .seg button[data-view="driver"][aria-pressed=true]{background:rgba(57,198,165,.2);color:#e6fff8;box-shadow:inset 0 -2px 0 var(--go)}
+@media (max-width:960px){
+  #driveBar .sep{display:none}
+  #driveBar #driveLabel{flex-basis:100%;margin-bottom:2px}
+}

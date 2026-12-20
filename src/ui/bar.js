@@ -2,13 +2,19 @@
 import { $ } from './dom.js';
 import { setView } from '../render/views.js';
 import { V3 } from '../render/legacy3d.js';
+import { driveActive, enterDriverView, leaveDriverView } from './controls.js';
 
 const seg = [...document.querySelectorAll('#bar .seg button')];
-seg.forEach(b => b.addEventListener('click', () => { setView(b.dataset.view); b.blur(); }));
+seg.forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.view === 'driver') enterDriverView();
+  else if (driveActive()) leaveDriverView(b.dataset.view);
+  else setView(b.dataset.view);
+  b.blur();
+}));
 let shown = '';
 /** keep the pressed view in step with V3.mode (V cycles views too) */
 export function barSync() {
-  const m = V3.on ? V3.mode : 'top';
+  const m = driveActive() ? 'driver' : (V3.on ? V3.mode : 'top');
   if (m === shown) return; shown = m;
   for (const b of seg) b.setAttribute('aria-pressed', String(b.dataset.view === m));
 }

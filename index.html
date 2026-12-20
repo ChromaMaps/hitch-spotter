@@ -61,8 +61,24 @@
 <section id="hookMenu" class="panel ui hookDrawer" aria-label="Hookup options" hidden><button id="menuGuide" aria-pressed="true">Guide: On</button><button id="guideDetails" type="button" aria-pressed="false">Show guide details</button><button id="sceneOnly" type="button" aria-pressed="false">Clean view</button><button id="allControls" aria-controls="bar" aria-expanded="false">All controls</button><button data-proxy="sameBtn">Restart</button><button data-proxy="newBtn">Backing setup</button><button data-proxy="helpBtn">Help</button></section>
 <div id="driveFrame" aria-hidden="true"></div>
 <div id="cabInterior" aria-hidden="true"><div class="cabGlass"></div><div class="cabDash"></div><div class="cabWheel"><i></i></div><div class="cabVent left"></div><div class="cabVent right"></div></div><div id="cabBezel" aria-hidden="true"></div>
-<nav id="driveBar" class="panel ui" aria-label="Driver mode controls"><strong id="driveLabel">Backup camera</strong><button id="cabLeft" type="button" title="Glance left (Q)">Left mirror</button><button id="cabDash" type="button" title="Look at the dash screen (C)">Dash</button><button id="cabRight" type="button" title="Glance right (E)">Right mirror</button><button id="cabRear" class="sw3only" type="button" title="Look back over your shoulder (X)">Look back</button><button id="headBtn" class="sw3only" type="button" aria-pressed="false" title="Webcam head tracking (T). Z recentres.">Head track</button><button id="aiBtn" class="sw3only" type="button" aria-pressed="true" title="Show what the spotter is signalling">Spotter cue</button><button id="driveView" type="button">Next view (V)</button><button id="driveRestart" type="button">Restart</button><button id="driveExit" type="button">Exit</button></nav>
-<div id="driveKeys" class="panel ui">↓ Reverse · ← → Steer · ↑ Pull ahead · Shift Slow · Space Park · Q / C / E / X Look · T Head track · V View</div>
+<nav id="driveBar" class="panel ui" aria-label="Driver mode controls">
+  <strong id="driveLabel">Driver seat</strong>
+  <div class="seg" role="group" aria-label="Cab glance">
+    <button id="cabLeft" type="button" title="Glance left (Q)">Left mirror</button>
+    <button id="cabDash" type="button" title="Look at the dash screen (C)">Dash</button>
+    <button id="cabRight" type="button" title="Glance right (E)">Right mirror</button>
+    <button id="cabRear" class="sw3only" type="button" title="Look back over your shoulder (X)">Look back</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="toSpotterBtn" type="button" title="Switch to Spotter / Top / 3D view (keeps your position)">Spotter view</button>
+  <button id="driveView" type="button" title="Cycle dash, full-screen rear camera, and chase view (V)">Next view <kbd>V</kbd></button>
+  <button id="headBtn" class="sw3only" type="button" aria-pressed="false" title="Webcam head tracking (T). Z recentres.">Head track</button>
+  <button id="aiBtn" class="sw3only" type="button" aria-pressed="true" title="Show what the spotter is signalling">Spotter cue</button>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="driveRestart" type="button">Restart</button>
+  <button id="driveExit" type="button">Start menu</button>
+</nav>
+<div id="driveKeys" class="panel ui" aria-label="Keyboard shortcuts"><span><kbd>↓</kbd> Reverse</span><span><kbd>←</kbd><kbd>→</kbd> Steer</span><span><kbd>↑</kbd> Ahead</span><span><kbd>Shift</kbd> Slow</span><span><kbd>Space</kbd> Park</span><span><kbd>Q</kbd><kbd>C</kbd><kbd>E</kbd><kbd>X</kbd> Look</span><span><kbd>T</kbd> Head track</span><span><kbd>V</kbd> View</span></div>
 <div id="bar" class="panel ui">
   <div class="pad" role="group" aria-label="Signals to the driver (hold)">
     <button class="sig steer" data-sig="fwd" style="grid-area:up" title="Hold ↑ or W"><kbd>↑</kbd>Pull ahead</button>
@@ -89,7 +105,7 @@
   <span class="sp"></span>
   <div class="tools">
     <div class="seg" role="group" aria-label="View (V)">
-      <button data-view="top" aria-pressed="true">Top</button><button data-view="pov" aria-pressed="false">Spotter</button><button data-view="chase" aria-pressed="false">3D</button>
+      <button data-view="top" aria-pressed="true">Top</button><button data-view="pov" aria-pressed="false">Spotter</button><button data-view="chase" aria-pressed="false">3D</button><button id="toDriverBtn" type="button" data-view="driver" aria-pressed="false" title="Switch into the driver's seat (keeps your position)">Driver</button>
     </div>
     <button id="viewBtn" hidden>View: Top</button>
     <button id="easyBtn" class="tog" title="E: truck starts lined up straight">Easy</button>
@@ -171,7 +187,13 @@
       <div>Steer</div><div>← → keys (normal mode).</div>
     </div>
     <div class="modes"><label><input type="radio" name="mode" value="easy" checked> <b>Easy</b> · truck starts lined up straight</label><label><input type="radio" name="mode" value="normal"> <b>Normal</b> · random offset and angle</label></div>
-    <div class="btns"><button id="startCam" class="primary">Start with camera</button><button id="startKb">Keyboard only</button><button id="practice" type="button">Practice hookup</button><button id="driveStart" type="button">Drive &amp; hook up</button></div><p>Practice hookup skips backing. <b>Drive &amp; hook up</b> puts you in the driver's seat of the Slope Walk pickup: live mirrors, a rear camera on the dash, an AI spotter in your left mirror, and optional webcam head tracking. Everything runs offline except the webcam, which loads its hand and face trackers from the internet.</p>
+    <div class="btns">
+      <button id="driveStart" type="button" class="primary">Drive &amp; hook up</button>
+      <button id="startKb" type="button">Spot with keyboard</button>
+      <button id="startCam" type="button">Spot with camera</button>
+      <button id="practice" type="button">Practice hookup</button>
+    </div>
+    <p class="startNote"><b>Drive &amp; hook up</b> puts you in the Slope Walk pickup with live tow mirrors, a dash rear camera, an AI spotter in your left mirror, and optional webcam head tracking. Runs offline except webcam tracking.</p>
     <div class="status" id="startStatus">Camera mode works best in Chrome or Edge, 1 to 2 m from the webcam, in good light. Needs internet to load the hand tracker.</div>
   </div>
 </div>

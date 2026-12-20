@@ -366,12 +366,25 @@ function overlay(g, W, H) {
   g.clearRect(0, 0, W, H);
   if (kind === 'full') { drawGuides(g, W, H, camera, true, false); return; }   // the 3D canvas is mirrored by CSS, like a real backup camera
   if (driveActive() && AI.sig !== 'none' && showAI) {
-    const lab = { back: 'COME BACK', slow: 'SLOW', stop: 'STOP', left: 'HITCH LEFT', right: 'HITCH RIGHT', fwd: 'PULL AHEAD' }[AI.sig];
-    const col = { stop: '#ff5a4f', slow: '#f3b23c', fwd: '#f3b23c' }[AI.sig] || '#5ef0e6';
-    g.font = '800 15px system-ui'; const t = `Spotter: ${lab}`, tw = g.measureText(t).width;
-    g.fillStyle = 'rgba(11,15,20,.82)'; g.fillRect(W / 2 - tw / 2 - 14, 62, tw + 28, 30);
-    g.fillStyle = col; g.textAlign = 'center'; g.fillText(t, W / 2, 83);
-    g.font = '600 12px system-ui'; g.fillStyle = 'rgba(233,238,244,.8)'; g.fillText(AI.why, W / 2, 108);
+    const lab = { back: 'Come back', slow: 'Slow', stop: 'Stop', left: 'Hitch left', right: 'Hitch right', fwd: 'Pull ahead' }[AI.sig];
+    const col = { stop: '#ff5446', slow: '#f4b63a', fwd: '#f4b63a', left: '#7cc0ff', right: '#7cc0ff' }[AI.sig] || '#39c6a5';
+    const bar = document.getElementById('driveBar');
+    const y0 = Math.max(62, (bar ? Math.round(bar.getBoundingClientRect().bottom) : 54) + 10);
+    g.textAlign = 'center';
+    g.font = '700 15px "Barlow Semi Condensed", system-ui, sans-serif';
+    const t = `Spotter: ${lab}`, tw = g.measureText(t).width;
+    g.font = '500 13px "Barlow Semi Condensed", system-ui, sans-serif';
+    const sw = AI.why ? g.measureText(AI.why).width : 0;
+    const pw = Math.max(tw, sw) + 32, ph = AI.why ? 50 : 30, px = W / 2 - pw / 2;
+    g.fillStyle = 'rgba(18,27,36,.9)'; g.strokeStyle = 'rgba(214,228,240,.16)'; g.lineWidth = 1;
+    g.beginPath(); g.roundRect(px, y0, pw, ph, 10); g.fill(); g.stroke();
+    g.fillStyle = col; g.fillRect(px + 12, y0, pw - 24, 2.5);
+    g.font = '700 15px "Barlow Semi Condensed", system-ui, sans-serif';
+    g.fillStyle = col; g.fillText(t, W / 2, y0 + 21);
+    if (AI.why) {
+      g.font = '500 13px "Barlow Semi Condensed", system-ui, sans-serif';
+      g.fillStyle = '#e6edf2'; g.fillText(AI.why, W / 2, y0 + 40);
+    }
   }
   if (['top', 'orbit', 'pov'].includes(kind) && !hookOn() && S.state !== 'crash') {
     if (S.guide && S.state === 'run') {                                     // ball path

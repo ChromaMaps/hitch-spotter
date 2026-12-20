@@ -48,6 +48,22 @@ function driveDisplay(){
     btn.disabled=V3.ok===false;
   }
   $('driveView').disabled=V3.ok===false;
+  const db=$('toDriverBtn'); if(db) db.setAttribute('aria-pressed',String(driveActive()));
+}
+function enterDriverView(){
+  if(hookOn()||driveActive()) return;
+  if(V3.ok===false&&!R.world){ toast('Driver view needs WebGL, which this browser has turned off.',2600); return; }
+  for(const k in S.sig) S.sig[k]=false;
+  G.driverMode=true; G.drivePerspective='dash';
+  setView('chase',true,false); driveDisplay();
+  toast('<b>Driver seat</b>: Q/E mirrors · C dash · X rear window · ↓ reverse · Space park',2400);
+}
+function leaveDriverView(view='top'){
+  if(!driveActive()) return;
+  for(const k in S.sig) S.sig[k]=false;
+  G.driverMode=false;
+  setView(view,true,false); driveDisplay();
+  toast('<b>Spotter view</b>: back to signalling the driver',1800);
 }
 function chooseDriverView(mode){
   if(!driveActive()||V3.ok===false) return;
@@ -57,6 +73,7 @@ function toggleDriverView(){
   chooseDriverView(G.drivePerspective==='full'?'outside':G.drivePerspective==='outside'?'dash':'full');
 }
 for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right'],['cabRear','rear']]) $(id).addEventListener('click',()=>{chooseDriverView(mode);$(id).blur();});
+$('toSpotterBtn')?.addEventListener('click',e=>{ leaveDriverView('top'); e.currentTarget.blur(); });
 window.addEventListener('keydown',e=>{
   if(!driveActive()||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea,[contenteditable]')||document.querySelector('.modal.open')) return;
   const mode={q:'left',c:'dash',e:'right',x:R.world?'rear':null}[e.key.toLowerCase()];
@@ -96,4 +113,4 @@ window.addEventListener('keydown',e=>{
   else if(k==='z'){ e.preventDefault(); headRecentre(); V3.orbit={az:-2.2,el:.42,r:13}; toast('View recentred',1000); }
 },{capture:true});
 
-export { uiHead, driveActive, swOn, backupActive, mirrorActive, cabActive, driveDisplay, chooseDriverView, toggleDriverView, practiceAligned };
+export { uiHead, driveActive, swOn, backupActive, mirrorActive, cabActive, driveDisplay, enterDriverView, leaveDriverView, chooseDriverView, toggleDriverView, practiceAligned };
