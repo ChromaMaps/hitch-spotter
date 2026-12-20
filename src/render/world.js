@@ -190,7 +190,7 @@ jackBeam.position.set(0, 0, -0.12); jackBeam.castShadow = true; jackArm.add(jack
 const jackPad = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), steelMat);
 jackPad.position.set(0, 0.03, -0.02); jackPad.castShadow = true; jackArm.add(jackPad);
 const jackHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.92, 12), steelMat);
-jackHandle.position.set(0, 0.48, -0.58); jackHandle.rotation.x = 0.38; jackHandle.castShadow = true; floorJack.add(jackHandle);
+jackHandle.position.set(0, 0.44, -0.42); jackHandle.rotation.x = -0.32; jackHandle.castShadow = true; floorJack.add(jackHandle);
 // 6 interactive hub lug nuts (color shows star-pattern torque progress)
 const lugGroup = new THREE.Group(); tireRig.add(lugGroup);
 const lugMeshes = [];
@@ -219,7 +219,7 @@ function poseScene(dt, kind) {
   if (tireOn) {
     chockG.visible = S.tire.chocked;
     jackArm.position.y = 0.10 + liftY;
-    jackHandle.rotation.x = 0.38 + Math.sin(t * (S.tire.pumping ? 10 : 0)) * 0.18;
+    jackHandle.rotation.x = -0.32 + Math.sin(t * (S.tire.pumping ? 10 : 0)) * 0.18;
     lugGroup.position.set(0, 0.42 + liftY, -1.045);
     lugGroup.visible = !S.tire.lugsOff || S.tire.lugsOn;
     const nextIdx = S.tire.lowered && !S.tire.done ? STAR_ORDER[S.tire.torqued.length] : -1;
@@ -494,9 +494,9 @@ function render(dt) {
   else {
     MIR.back.visible = MIR.backHud.visible = false;
     if (kind === 'tire') {
-      const o = V3.orbit, az = o.az + 0.65, el = clamp(o.el - 0.14, 0.08, 1.35), r = clamp(o.r * 0.17, 1.25, 3.8);
+      const o = V3.orbit, az = o.az + 0.65, el = clamp(o.el - 0.12, 0.12, 1.35), r = clamp(o.r * 0.17, 1.55, 3.8);
       const c = w3(0.05, -0.92, 0.44 + (S.tire ? S.tire.lift * 0.06 : 0));
-      camera.position.set(c.x + Math.cos(az) * Math.cos(el) * r, c.y + Math.sin(el) * r, c.z - Math.sin(az) * Math.cos(el) * r);
+      camera.position.set(c.x + Math.cos(az) * Math.cos(el) * r, c.y + Math.sin(el) * r, c.z + Math.sin(az) * Math.cos(el) * r);
       camera.lookAt(c); camera.fov = 48; camera.near = .06; centreX = w / 2;
     }
     else if (kind === 'chase') { chaseCamera(); centreX = w / 2; }
