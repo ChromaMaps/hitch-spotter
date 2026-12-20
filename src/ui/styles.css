@@ -58,10 +58,12 @@
   #bar .grp{display:flex;gap:6px;align-items:center}
   #bar .lbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-right:4px}
   #toast{position:fixed;left:calc((100vw - 340px)/2);top:42%;transform:translate(-50%,-50%);font-size:15px;padding:12px 18px;display:none;pointer-events:none;z-index:5;max-width:44vw;text-align:center}
-  #result{position:fixed;left:calc((100vw - 340px)/2);top:50%;transform:translate(-50%,-50%);width:min(420px,80vw);padding:18px 20px;display:none;z-index:6}
-  #result h3{margin:0 0 6px;font-size:19px}
-  #result p{margin:6px 0;color:#c9d3dd}
-  #result .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  #result{position:fixed;left:50%;top:auto;bottom:58px;transform:translateX(-50%);width:min(680px,calc(100vw - 28px));padding:11px 16px;display:none;z-index:6;border-left:4px solid var(--ok);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.48)}
+  body:not(.driver-mode):not(.hookup) #result{bottom:112px;left:calc((100vw - 320px)/2);width:min(600px,calc(100vw - 356px))}
+  #result h3{margin:0;font-size:16px;display:inline;margin-right:10px}
+  #result p{margin:3px 0 0;color:#d6e0e8;font-size:13.5px;line-height:1.35}
+  #result .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px;align-items:center}
+  #result .btns button{padding:5px 11px;font-size:13.5px}
   .modal{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.55);z-index:10}
   .modal.open{display:grid}
   .modal .card{width:min(600px,92vw);max-height:88vh;overflow:auto;padding:22px 24px}
@@ -257,6 +259,8 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--hivis);outline
 #driveBar kbd{font-size:10.5px;padding:1px 4px;margin-left:3px;vertical-align:1px}
 #driveBar #toSpotterBtn{border-color:rgba(124,192,255,.4);background:rgba(124,192,255,.1)}
 #driveBar #toSpotterBtn:hover{background:rgba(124,192,255,.2)}
+button.hookupJump{border-color:rgba(57,198,165,.55);background:rgba(57,198,165,.15);color:#ccf9ec;font-weight:600}
+button.hookupJump:hover{background:rgba(57,198,165,.26)}
 
 body.driver-mode #driveKeys{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;padding:7px 14px;border-radius:12px;font-size:13px;color:var(--mute)}
 #driveKeys span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}

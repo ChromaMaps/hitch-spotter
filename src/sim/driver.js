@@ -1,5 +1,5 @@
 import { emit } from './events.js';
-import { DRV, TK, clamp } from './constants.js';
+import { DRV, PASS, TK, clamp } from './constants.js';
 import { hd, offset } from './geometry.js';
 import { G, S } from './state.js';
 
@@ -26,6 +26,12 @@ function driverStep(dt){
   S.maxV=Math.max(S.maxV,-tk.v);
   if(c.stop && !moving){ S.stopHeld+=dt; if(S.stopHeld>=DRV.parkHold && offset().d<DRV.parkRange) park(); }
   else S.stopHeld=0;
+  // auto-lock dwell: hold the ball over the coupler for 3 s without needing Space
+  const dist=offset().d;
+  if(dist<=PASS && Math.abs(tk.v)<0.08){
+    S.lockHeld=(S.lockHeld||0)+dt;
+    if(S.lockHeld>=DRV.lockHold && S.state==='run') park();
+  } else S.lockHeld=0;
 }
 function park(){
   const u=hd(S.tk.th), r=(Math.random()*2-1)*.02; S.tk.x+=u[0]*r; S.tk.y+=u[1]*r; S.tk.v=0;

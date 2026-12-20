@@ -74,6 +74,14 @@ function toggleDriverView(){
 }
 for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right'],['cabRear','rear']]) $(id).addEventListener('click',()=>{chooseDriverView(mode);$(id).blur();});
 $('toSpotterBtn')?.addEventListener('click',e=>{ leaveDriverView('top'); e.currentTarget.blur(); });
+function jumpToHookup(){
+  if(hookOn()) return;
+  for(const k in S.sig) S.sig[k]=false;
+  if(S.state==='parked'&&S.result?.ok) startHookup();
+  else practiceAligned();
+}
+$('toHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
+$('barHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
 window.addEventListener('keydown',e=>{
   if(!driveActive()||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea,[contenteditable]')||document.querySelector('.modal.open')) return;
   const mode={q:'left',c:'dash',e:'right',x:R.world?'rear':null}[e.key.toLowerCase()];
@@ -113,4 +121,4 @@ window.addEventListener('keydown',e=>{
   else if(k==='z'){ e.preventDefault(); headRecentre(); V3.orbit={az:-2.2,el:.42,r:13}; toast('View recentred',1000); }
 },{capture:true});
 
-export { uiHead, driveActive, swOn, backupActive, mirrorActive, cabActive, driveDisplay, enterDriverView, leaveDriverView, chooseDriverView, toggleDriverView, practiceAligned };
+export { uiHead, driveActive, swOn, backupActive, mirrorActive, cabActive, driveDisplay, enterDriverView, leaveDriverView, jumpToHookup, chooseDriverView, toggleDriverView, practiceAligned };

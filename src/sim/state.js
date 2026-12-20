@@ -8,7 +8,7 @@ const G = { started:false, practiceOnly:false, driverMode:false, drivePerspectiv
 const S = {
   state:'run', t:0, attempt:1, stops:0, wasMoving:false, maxV:0,
   tk:{x:0,y:0,th:-Math.PI/2,v:0,d:0}, tr:{x:0,y:0,ph:-Math.PI/2},
-  sig:{}, hist:[], cmd:{}, stopHeld:0, guide:true, setup:null, result:null, toastAt:{},
+  sig:{}, hist:[], cmd:{}, stopHeld:0, lockHeld:0, guide:true, setup:null, result:null, toastAt:{},
   cam:{s:20,cx:0,cy:0,init:false}, src:{}, lastBackT:-99, handSlowIgnored:false, easy:(()=>{ try{ return localStorage.getItem('hitchEasy')!=='0'; }catch(e){ return true; } })()
 };
 SIGS.forEach(k=>{S.sig[k]=false;S.cmd[k]=false;});

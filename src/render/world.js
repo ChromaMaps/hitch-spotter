@@ -14,7 +14,7 @@ import { makeWorker } from './art/worker.js';
 import { makeProps } from './art/props.js';
 import { PAL } from './art/kit.js';
 import { S } from '../sim/state.js';
-import { TK, LOOP, SOCKET } from '../sim/constants.js';
+import { DRV, PASS, TK, LOOP, SOCKET } from '../sim/constants.js';
 import { ballPos, offset, spotterPose, truckPoly, trailerBox, tk2tr } from '../sim/geometry.js';
 import { hookOn, hookGeom, lampOn } from '../sim/hookup.js';
 import { vehicleDyn } from './models.js';
@@ -144,9 +144,11 @@ function armLimbs(base, side, j, out) {
   out.push({ a: P(wr, 0, 0, 0), b: P(wr, .03, 0, -.13), w: .05, col: '#e8c33a', side, n: AF.ap(wr, sg, 0, 0).map((v, i) => v - P(wr, 0, 0, 0)[i]) });
 }
 
-// ---------- marker ring on the coupler ----------
-const ring = new THREE.Mesh(new THREE.TorusGeometry(.09, .008, 8, 36), new THREE.MeshBasicMaterial({ color: '#5ef0e6', transparent: true, opacity: .9, depthTest: false }));
+// ---------- marker ring + shrinking green approach ring on the coupler ----------
+const ring = new THREE.Mesh(new THREE.TorusGeometry(.09, .01, 8, 36), new THREE.MeshBasicMaterial({ color: '#39e09b', transparent: true, opacity: .95, depthTest: false }));
 ring.rotation.x = Math.PI / 2; ring.renderOrder = 5; scene.add(ring);
+const approachRing = new THREE.Mesh(new THREE.TorusGeometry(1, .022, 8, 48), new THREE.MeshBasicMaterial({ color: '#39e09b', transparent: true, opacity: .82, depthTest: false }));
+approachRing.rotation.x = Math.PI / 2; approachRing.renderOrder = 5; scene.add(approachRing);
 
 // ---------- pose from the sim ----------
 const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
@@ -164,7 +166,17 @@ function poseScene(dt, kind) {
   spotter.update(dt, hookOn() ? 'none' : spotterSignal(), t);
   const b = ballPos(); P.ball.set(b[0], .57, b[1]);
   P.coup.set(tr.x, .69 - g.d, tr.y);
-  ring.position.copy(P.coup); ring.visible = ['orbit', 'top', 'pov'].includes(kind) && offset().d < 3 && !hookOn() && S.state !== 'crash';
+  const od = offset().d, showRing = ['orbit', 'top', 'pov'].includes(kind) && od < 3.2 && !hookOn() && S.state !== 'crash';
+  ring.position.copy(P.coup); ring.visible = showRing;
+  approachRing.position.copy(P.coup); approachRing.visible = showRing && S.state === 'run';
+  if (approachRing.visible) {
+    const frac = clamp((od - PASS) / 2.75, 0, 1);
+    const rad = 0.095 + frac * 0.72;
+    approachRing.scale.setScalar(rad);
+    const locked = od <= PASS;
+    approachRing.material.color.set(locked ? '#46f5a8' : '#39c6a5');
+    approachRing.material.opacity = locked ? 0.96 : 0.45 + (1 - frac) * 0.42;
+  }
   sun.target.position.set(tr.x, 0, tr.y); sun.position.set(tr.x - 14, 22, tr.y - 9);
 }
 
@@ -174,7 +186,12 @@ function aiSpotter() {
   const o = offset();
   if (S.state !== 'run' || hookOn()) { AI.sig = 'none'; AI.why = ''; return; }
   if (o.lon < -0.05 && o.d < 1) { AI.sig = 'fwd'; AI.why = 'Past the coupler. Pull ahead a little.'; return; }
-  if (o.d <= 0.05) { AI.sig = 'stop'; AI.why = 'Stop! Ball is under the coupler. Hold Space to park.'; return; }
+  if (o.d <= PASS) {
+    const left = Math.max(0, DRV.lockHold - (S.lockHeld || 0));
+    AI.sig = 'stop';
+    AI.why = left > 0 ? `Over the ball! Hold steady — ${left.toFixed(1)} s to lock on.` : 'Lined up! Ready for hookup.';
+    return;
+  }
   const latN = o.d > 2.5 ? 0.25 : 0.06;
   if (Math.abs(o.lat) > latN && o.lon > 0.3) { AI.sig = o.lat > 0 ? 'left' : 'right'; AI.why = `Hitch ${o.lat > 0 ? 'left' : 'right'}: ${Math.round(Math.abs(o.lat) * 100)} cm off line.`; return; }
   if (o.d > 2.5) { AI.sig = 'back'; AI.why = `Come back. ${o.d.toFixed(1)} m to go.`; return; }
@@ -306,8 +323,43 @@ function drawGuides(g, w, h, cam, mirror, clear = true) {
   for (const [i, c] of [[8, '#ff646c'], [21, '#ffce58'], [40, '#6de0a7']]) line(pr(pts[i][0], .03), pr(pts[i][1], .03), c, 2.5);
   g.setLineDash([6 * s, 7 * s]); for (let i = 1; i < pts.length; i++) line(pr(pts[i - 1][2], .66), pr(pts[i][2], .66), 'rgba(255,255,255,.7)', 2); g.setLineDash([]);
   const cp = project(cam, P.coup.x, P.coup.y, P.coup.z, w, h, mirror);
-  if (cp && S.state === 'run') { g.strokeStyle = '#5ef0e6'; g.lineWidth = 2.5 * s; g.beginPath(); g.arc(cp[0], cp[1], 11 * s, 0, 7); g.stroke(); }
   const o = offset();
+  if (cp && S.state === 'run') {
+    const locked = o.d <= PASS;
+    const baseR = 11 * s;
+    // Inner coupler socket target ring
+    g.strokeStyle = locked ? '#46f5a8' : '#5ef0e6';
+    g.lineWidth = (locked ? 3.5 : 2.5) * s;
+    g.beginPath(); g.arc(cp[0], cp[1], baseR, 0, Math.PI * 2); g.stroke();
+    // Large shrinking green approach circle as the ball closes in
+    if (o.d < 3.2) {
+      const frac = clamp((o.d - PASS) / 2.75, 0, 1);
+      const outerR = baseR + frac * 76 * s;
+      g.strokeStyle = locked ? 'rgba(70,245,168,0.95)' : `rgba(57,224,155,${(0.38 + (1 - frac) * 0.55).toFixed(2)})`;
+      g.lineWidth = (locked ? 4.5 : 3.2) * s;
+      g.beginPath(); g.arc(cp[0], cp[1], outerR, 0, Math.PI * 2); g.stroke();
+      if (!locked && frac > 0.08) {
+        g.fillStyle = `rgba(57,224,155,${(0.05 + (1 - frac) * 0.08).toFixed(2)})`;
+        g.beginPath(); g.arc(cp[0], cp[1], outerR, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // 3-second radial dwell progress ring when held over the ball
+    const pct = clamp((S.lockHeld || 0) / DRV.lockHold, 0, 1);
+    if (pct > 0.01) {
+      g.strokeStyle = '#46f5a8';
+      g.lineWidth = 6 * s;
+      g.beginPath();
+      g.arc(cp[0], cp[1], baseR + 10 * s, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      g.stroke();
+      const rem = Math.max(0, DRV.lockHold - (S.lockHeld || 0));
+      const lbl = rem > 0 ? `HOLD ${rem.toFixed(1)} s` : 'LOCKED!';
+      g.font = `800 ${13 * s}px system-ui`; g.textAlign = 'center';
+      const tw = g.measureText(lbl).width + 18 * s;
+      g.fillStyle = 'rgba(11,15,20,.88)';
+      g.beginPath(); g.roundRect(cp[0] - tw / 2, cp[1] + baseR + 18 * s, tw, 24 * s, 6 * s); g.fill();
+      g.fillStyle = '#46f5a8'; g.fillText(lbl, cp[0], cp[1] + baseR + 34 * s);
+    }
+  }
   g.fillStyle = 'rgba(7,12,18,.74)'; g.fillRect(0, 0, w, 30 * s);
   g.fillStyle = '#ff5a3a'; g.beginPath(); g.arc(16 * s, 15 * s, 5 * s, 0, 7); g.fill();
   g.font = `700 ${14 * s}px system-ui`; g.fillStyle = '#eef5f8'; g.textAlign = 'left'; g.fillText('REAR CAMERA · HITCH VIEW', 28 * s, 20 * s);

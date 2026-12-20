@@ -21,7 +21,7 @@ function restart(){
   S.tr={x:u.trX,y:0,ph:u.trPh};
   const th=u.tkTh, bx=u.tkX, by=-u.tkDist;
   S.tk={x:bx+TK.ball*Math.cos(th), y:by+TK.ball*Math.sin(th), th, v:0, d:0};
-  S.state='run'; S.t=0; S.stops=0; S.maxV=0; S.wasMoving=false; S.stopHeld=0; S.hist=[]; S.result=null;
+  S.state='run'; S.t=0; S.stops=0; S.maxV=0; S.wasMoving=false; S.stopHeld=0; S.lockHeld=0; S.hist=[]; S.result=null;
   SIGS.forEach(k=>S.cmd[k]=false); S.attempt=1; S.cam.init=false;
   if(S.hook){ resetLightCheck(S.hook); S.hook=H0(); TRAIL.key=''; document.body.classList.remove('hookup'); }
   $('result').style.display='none';
@@ -33,6 +33,6 @@ function setEasy(v,quiet){ S.easy=!!v; try{ localStorage.setItem('hitchEasy',S.e
   $('easyBtn').classList.toggle('on',S.easy); $('easyBtn').setAttribute('aria-pressed',String(S.easy));
   document.querySelectorAll('#start input[name=mode]').forEach(r=>r.checked=(r.value==='easy')===S.easy);
   newSetup(); if(!quiet) toast(S.easy?'<b>Easy mode</b>: truck starts lined up straight. Just bring it back and stop.':'<b>Normal mode</b>: random offset and angle. Steer with ← →.',2600); }
-function unpark(){ if(S.state!=='parked') return; S.state='run'; S.result=null; S.stopHeld=0; $('result').style.display='none'; S.attempt++; }
+function unpark(){ if(S.state!=='parked') return; S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; $('result').style.display='none'; S.attempt++; }
 
 export { newSetup, restart, setEasy, unpark };

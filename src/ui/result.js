@@ -10,9 +10,10 @@ import { startHookup } from './hookup.js';
 const cm = v => `${Math.round(Math.abs(v)*100)} cm`;
 function showResult(crash){
   const o=offset(), el=$('result');
-  if(crash){ $('resH').innerHTML='<span style="color:var(--bad)">Contact</span>'; $('resP').textContent=crash; $('resCont').style.display='none'; $('resHook').style.display='none'; }
+  if(crash){ el.style.borderLeftColor='var(--bad)'; $('resH').innerHTML='<span style="color:var(--bad)">Contact</span>'; $('resP').textContent=crash; $('resCont').style.display='none'; $('resHook').style.display='none'; }
   else{
     const ok=o.d<=PASS;
+    el.style.borderLeftColor=ok?'var(--ok)':'var(--warn)';
     $('resH').innerHTML= ok?'<span style="color:var(--ok)">Lined up</span>':'<span style="color:var(--warn)">Not lined up</span>';
     const lat= Math.abs(o.lat)<.005?'centred':`${cm(o.lat)} ${o.lat>0?'right':'left'}`;
     const lon= Math.abs(o.lon)<.005?'on target':`${cm(o.lon)} ${o.lon>0?'short':'past'}`;

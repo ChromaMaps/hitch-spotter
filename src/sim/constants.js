@@ -2,7 +2,7 @@
 const D2R = Math.PI/180, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const TK = { L:3.70, fo:1.28, ro:1.27, ball:1.47, w:2.03, maxSteer:32*D2R, steerRate:28*D2R };   // Slope Walk pickup: ball 3.32 m behind the centre of mass
 const TR = { tongue:1.3, box:4.2, w:2.0, axle:-3.75, jack:-0.45 };
-const DRV = { delay:0.5, vBack:0.70, vSlow:0.22, vFwd:0.35, acc:0.55, dec:1.4, decStop:3.0, parkHold:1.0, parkRange:1.0 };
+const DRV = { delay:0.5, vBack:0.70, vSlow:0.22, vFwd:0.35, acc:0.55, dec:1.4, decStop:3.0, parkHold:1.0, parkRange:1.0, lockHold:3.0 };
 const PASS = 0.05;
 const SIGS = ['back','slow','left','right','fwd','stop'];
 const SPOT={local:[-0.5,-3.4]};   // trailer frame: 0.5 m back from the coupler, 3.4 m out on the driver's side (clear sight line to the ball)
