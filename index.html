@@ -62,6 +62,7 @@
     <button type="button" data-mode="spotter" aria-pressed="true">Spotter</button>
     <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
     <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
+    <button type="button" data-mode="tow" aria-pressed="false">Tow</button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <div class="seg" role="group" aria-label="Spotter view">
@@ -79,6 +80,7 @@
     <button type="button" data-mode="spotter" aria-pressed="false">Spotter</button>
     <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
     <button type="button" data-mode="hookup" aria-pressed="true">Hookup</button>
+    <button type="button" data-mode="tow" aria-pressed="false">Tow</button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <span class="orbitHint">Drag to orbit · Scroll to zoom</span>
@@ -103,6 +105,7 @@
     <button type="button" data-mode="spotter" aria-pressed="false">Spotter</button>
     <button type="button" data-mode="driver" aria-pressed="true">Driver</button>
     <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
+    <button type="button" data-mode="tow" aria-pressed="false">Tow</button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <div class="seg" role="group" aria-label="Cab glance">
@@ -118,6 +121,34 @@
   <button id="driveRestart" type="button">Restart</button>
   <button id="driveExit" type="button">Start menu</button>
 </nav>
+<nav id="towBar" class="panel ui modeBar" aria-label="Trailer backing controls">
+  <strong class="brand">Hitch Spotter</strong>
+  <div class="seg modeSeg" role="group" aria-label="Mode">
+    <button type="button" data-mode="spotter" aria-pressed="false">Spotter</button>
+    <button type="button" data-mode="driver" aria-pressed="false">Driver</button>
+    <button type="button" data-mode="hookup" aria-pressed="false">Hookup</button>
+    <button type="button" data-mode="tow" aria-pressed="true">Tow</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="seg" role="group" aria-label="Scenario">
+    <button type="button" data-tosc="straight" aria-pressed="true">Straight</button>
+    <button type="button" data-tosc="alley" aria-pressed="false">Alley dock</button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="seg" role="group" aria-label="View">
+    <button type="button" data-toview="left" aria-pressed="false">Left mirror</button>
+    <button type="button" data-toview="dash" aria-pressed="false">Dash</button>
+    <button type="button" data-toview="right" aria-pressed="false">Right mirror</button>
+    <button type="button" data-toview="outside" aria-pressed="true">Chase</button>
+  </div>
+  <span class="sp"></span>
+  <button id="towRestart" type="button">Restart</button>
+  <button id="towMenu" type="button">Start menu</button>
+</nav>
+<div id="towCue" class="panel ui" role="status" aria-live="polite">
+  <span id="towAng" class="ok">Hitch 0° straight</span>
+  <span id="towMsg">Hand at bottom of wheel: ← sends trailer left · → sends trailer right</span>
+</div>
 <div id="driveKeys" class="panel ui" aria-label="Keyboard shortcuts"><span><kbd>↓</kbd> Reverse</span><span><kbd>←</kbd><kbd>→</kbd> Steer</span><span><kbd>↑</kbd> Ahead</span><span><kbd>Shift</kbd> Slow</span><span><kbd>Space</kbd> Park</span><span><kbd>Q</kbd><kbd>C</kbd><kbd>E</kbd><kbd>X</kbd> Look</span><span><kbd>T</kbd> Head track</span><span><kbd>V</kbd> View</span></div>
 <div id="bar" class="panel ui">
   <div class="pad" role="group" aria-label="Signals to the driver (hold)">

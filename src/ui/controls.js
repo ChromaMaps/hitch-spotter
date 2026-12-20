@@ -8,6 +8,7 @@ import { setView } from '../render/views.js';
 import { TK } from '../sim/constants.js';
 import { offset } from '../sim/geometry.js';
 import { hookOn } from '../sim/hookup.js';
+import { initTow, towMetrics } from '../sim/tow.js';
 import { G, S } from '../sim/state.js';
 import { $, toast } from './dom.js';
 import { startHookup } from './hookup.js';
@@ -32,7 +33,9 @@ const mirrorActive=()=>driveActive()&&V3.on&&(G.drivePerspective==='left'||G.dri
 const cabActive=()=>V3.on&&driveActive()&&(G.drivePerspective==='dash'||mirrorActive());
 function driveDisplay(){
   const sw=swOn();
+  const isTow=S.state==='tow';
   document.body.classList.toggle('sw3on',sw);
+  document.body.classList.toggle('tow-mode',isTow);
   document.body.classList.toggle('driver-mode',driveActive());
   document.body.classList.toggle('driver-camera',backupActive()&&G.drivePerspective==='full');
   document.body.classList.toggle('driver-cab',cabActive()&&!sw);
@@ -49,6 +52,25 @@ function driveDisplay(){
   }
   $('driveView').disabled=V3.ok===false;
   const db=$('toDriverBtn'); if(db) db.setAttribute('aria-pressed',String(driveActive()));
+  // sync #towBar scenario/glance buttons and coaching chip
+  if(isTow && S.tow){
+    document.querySelectorAll('#towBar button[data-tosc]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tosc===S.tow.scenario)));
+    document.querySelectorAll('#towBar button[data-toview]').forEach(b=>b.setAttribute('aria-pressed',String(G.drivePerspective===b.dataset.toview)));
+    const cue=$('towCue');
+    if(cue){
+      const gDeg=Math.round(S.tow.gamma*180/Math.PI);
+      const m=towMetrics();
+      const angTxt=`Hitch ${Math.abs(gDeg)}° ${Math.abs(gDeg)<2?'straight':gDeg>0?'right':'left'}`;
+      const status=S.tow.done?`Parked in bay! ${S.tow.pullUps} pull-up${S.tow.pullUps===1?'':'s'}`
+        :S.tow.jackknife?'Jackknife limit — pull ahead (↑) to straighten!'
+        :m.inside?`Inside bay — hold steady (${(Math.max(0,3-S.tow.lockHeld)).toFixed(1)} s)`
+        :S.tow.warn?`Caution: sharp hitch angle (${Math.abs(gDeg)}°)`
+        :'Hand at bottom of wheel: ← sends trailer left · → sends trailer right';
+      $('towAng').textContent=angTxt;
+      $('towAng').className=S.tow.jackknife?'bad':S.tow.warn?'warn':'ok';
+      $('towMsg').textContent=status;
+    }
+  }
 }
 function enterDriverView(){
   if(hookOn()||driveActive()) return;
@@ -82,20 +104,37 @@ function jumpToHookup(){
 }
 $('toHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
 $('barHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
-// unified persistent top bar mode switcher across Spotter / Driver / Hookup
+// unified persistent top bar mode switcher across Spotter / Driver / Hookup / Tow
+function enterTowMode(scenario='straight'){
+  for(const k in S.sig) S.sig[k]=false;
+  document.body.classList.remove('hookup');
+  $('result').style.display='none';
+  G.started=true;
+  G.driverMode=true;
+  if(!['left','dash','right','outside'].includes(G.drivePerspective)) G.drivePerspective='outside';
+  initTow(scenario);
+  setView('chase',true,false);
+  driveDisplay();
+  toast(scenario==='alley'?'<b>90° alley dock</b>: sight-side turn into the bay. Pull ahead (↑) anytime to straighten.':'<b>Straight back</b>: reverse the trailer into the green target bay.',2600);
+}
 document.querySelectorAll('.modeSeg button[data-mode]').forEach(b=>b.addEventListener('click',()=>{
   const m=b.dataset.mode;
-  if(m==='hookup'){ jumpToHookup(); }
+  if(m==='tow'){ enterTowMode(S.tow?.scenario||'straight'); }
+  else if(m==='hookup'){ jumpToHookup(); }
   else if(m==='driver'){
-    if(hookOn()){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
+    if(hookOn()||S.state==='tow'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
     enterDriverView();
   } else {
-    if(hookOn()){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
+    if(hookOn()||S.state==='tow'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
     if(driveActive()) leaveDriverView('top');
     else setView('top',true,false);
   }
   b.blur();
 }));
+document.querySelectorAll('#towBar button[data-tosc]').forEach(b=>b.addEventListener('click',()=>{ enterTowMode(b.dataset.tosc); b.blur(); }));
+document.querySelectorAll('#towBar button[data-toview]').forEach(b=>b.addEventListener('click',()=>{ chooseDriverView(b.dataset.toview); b.blur(); }));
+$('towRestart')?.addEventListener('click',e=>{ enterTowMode(S.tow?.scenario||'straight'); e.currentTarget.blur(); });
+$('towMenu')?.addEventListener('click',e=>{ $('driveExit').click(); e.currentTarget.blur(); });
 document.querySelectorAll('#spotNav button[data-sview]').forEach(b=>b.addEventListener('click',()=>{ setView(b.dataset.sview); b.blur(); }));
 document.querySelectorAll('#spotNav button[data-nav="restart"]').forEach(b=>b.addEventListener('click',()=>{ restart(); b.blur(); }));
 document.querySelectorAll('#spotNav button[data-nav="menu"]').forEach(b=>b.addEventListener('click',()=>{ $('driveExit').click(); b.blur(); }));

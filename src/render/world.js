@@ -15,6 +15,7 @@ import { makeProps } from './art/props.js';
 import { PAL } from './art/kit.js';
 import { S } from '../sim/state.js';
 import { DRV, PASS, TK, LOOP, SOCKET } from '../sim/constants.js';
+import { towMetrics } from '../sim/tow.js';
 import { ballPos, offset, spotterPose, truckPoly, trailerBox, tk2tr } from '../sim/geometry.js';
 import { hookOn, hookGeom, lampOn } from '../sim/hookup.js';
 import { vehicleDyn } from './models.js';
@@ -149,6 +150,26 @@ ring.rotation.x = Math.PI / 2; ring.renderOrder = 5; scene.add(ring);
 const approachRing = new THREE.Mesh(new THREE.TorusGeometry(1, .022, 8, 48), new THREE.MeshBasicMaterial({ color: '#39e09b', transparent: true, opacity: .82, depthTest: false }));
 approachRing.rotation.x = Math.PI / 2; approachRing.renderOrder = 5; scene.add(approachRing);
 
+// ---------- target parking bay + cones for Tow mode ----------
+const towBay = new THREE.Group(); towBay.visible = false; scene.add(towBay);
+const bayFillMat = new THREE.MeshBasicMaterial({ color: '#39c6a5', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+const bayFill = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 6.4), bayFillMat);
+bayFill.rotation.x = -Math.PI / 2; bayFill.position.y = 0.03; towBay.add(bayFill);
+const bayEdgeMat = new THREE.LineBasicMaterial({ color: '#46f5a8' });
+const bayEdge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(-1.6, 0.045, -3.2), new THREE.Vector3(1.6, 0.045, -3.2),
+  new THREE.Vector3(1.6, 0.045, 3.2), new THREE.Vector3(-1.6, 0.045, 3.2),
+]), bayEdgeMat);
+towBay.add(bayEdge);
+const coneMat = new THREE.MeshStandardMaterial({ color: '#ff6a1a', roughness: 0.6 });
+const coneBandMat = new THREE.MeshStandardMaterial({ color: '#f4f6f7', roughness: 0.4 });
+for (const [cx, cz] of [[-1.6, -3.2], [1.6, -3.2], [-1.6, 3.2], [1.6, 3.2]]) {
+  const cg = new THREE.Group(); cg.position.set(cx, 0, cz);
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.52, 12), coneMat); body.position.y = 0.26; body.castShadow = true; cg.add(body);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.1, 12), coneBandMat); band.position.y = 0.30; cg.add(band);
+  towBay.add(cg);
+}
+
 // ---------- pose from the sim ----------
 const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
 function poseScene(dt, kind) {
@@ -157,11 +178,24 @@ function poseScene(dt, kind) {
   truck.update(dt, { speed: tk.v, steer: tk.d, heading: tk.th, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
   driver.update(dt, 'sit', t);
   trailer.root.position.set(tr.x, 0, tr.y); trailer.root.rotation.y = -tr.ph;
-  const ends = hookOn() ? { D: tk2tr(LOOP.D, g.tz), P: tk2tr(LOOP.P, g.tz), S: tk2tr(SOCKET, g.tz), S2: tk2tr([SOCKET[0] - 0.12, SOCKET[1], SOCKET[2]], g.tz) } : null;
-  trailer.update(S.hook, g, ends, lamp, dt);
+  const towOn = S.state === 'tow' && !!S.tow;
+  const ends = (hookOn() || towOn) ? { D: tk2tr(LOOP.D, g.tz), P: tk2tr(LOOP.P, g.tz), S: tk2tr(SOCKET, g.tz), S2: tk2tr([SOCKET[0] - 0.12, SOCKET[1], SOCKET[2]], g.tz) } : null;
+  const th = towOn ? { ...S.hook, L: 0.13, latched: true, pinned: true, stowed: true, chainD: 'P', chainP: 'D', cord: true } : S.hook;
+  const tg = towOn ? { ...g, d: 0.10, foot: 0.22, tz: 0 } : g;
+  trailer.update(th, tg, ends, lamp, dt);
+  towBay.visible = towOn;
+  if (towOn) {
+    const bay = S.tow.bay;
+    towBay.position.set(bay.x, 0, bay.y);
+    towBay.rotation.y = -bay.ph - Math.PI / 2;
+    bayFill.scale.set(bay.w / 3.2, bay.l / 6.4, 1);
+    const m = towMetrics();
+    bayFillMat.color.set(S.tow.done ? '#46f5a8' : m.inside ? '#6de0a7' : '#39c6a5');
+    bayFillMat.opacity = S.tow.done ? 0.30 : m.inside ? 0.26 : 0.12;
+  }
   const sp = spotterPose();
   spotter.root.position.set(sp.x, 0, sp.y); spotter.root.rotation.y = -sp.th;
-  spotter.root.visible = kind !== 'pov' && kind !== 'hookorbit';   // during hookup the player is the spotter, beside the tongue
+  spotter.root.visible = kind !== 'pov' && kind !== 'hookorbit' && S.state !== 'tow';   // during hookup the player is the spotter; in tow mode driver backs alone
   spotter.update(dt, hookOn() ? 'none' : spotterSignal(), t);
   const b = ballPos(); P.ball.set(b[0], .57, b[1]);
   P.coup.set(tr.x, .69 - g.d, tr.y);
@@ -359,6 +393,21 @@ function drawGuides(g, w, h, cam, mirror, clear = true) {
       g.beginPath(); g.roundRect(cp[0] - tw / 2, cp[1] + baseR + 18 * s, tw, 24 * s, 6 * s); g.fill();
       g.fillStyle = '#46f5a8'; g.fillText(lbl, cp[0], cp[1] + baseR + 34 * s);
     }
+  }
+  if (S.state === 'tow' && S.tow) {
+    const gDeg = Math.round(S.tow.gamma * 180 / Math.PI);
+    const col = S.tow.jackknife ? '#ff5446' : S.tow.warn ? '#f4b63a' : '#46f5a8';
+    g.fillStyle = 'rgba(7,12,18,.78)'; g.fillRect(0, 0, w, 30 * s);
+    g.fillStyle = col; g.beginPath(); g.arc(16 * s, 15 * s, 5 * s, 0, 7); g.fill();
+    g.font = `700 ${14 * s}px system-ui`; g.fillStyle = '#eef5f8'; g.textAlign = 'left'; g.fillText('TOW MODE · TRAILER HITCH', 28 * s, 20 * s);
+    g.textAlign = 'right'; g.fillStyle = col; g.fillText(`γ ${Math.abs(gDeg)}° ${Math.abs(gDeg) < 2 ? '' : gDeg > 0 ? 'R' : 'L'}`, w - 12 * s, 20 * s);
+    // live top-down articulation mini-arc at bottom center
+    const ax = w / 2, ay = h - 18 * s, ar = 42 * s;
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 4 * s;
+    g.beginPath(); g.arc(ax, ay, ar, Math.PI, 0, false); g.stroke();
+    g.strokeStyle = col; g.lineWidth = 6 * s;
+    g.beginPath(); g.arc(ax, ay, ar, -Math.PI / 2, -Math.PI / 2 + clamp(S.tow.gamma, -1.2, 1.2) * 1.1, S.tow.gamma < 0); g.stroke();
+    return;
   }
   g.fillStyle = 'rgba(7,12,18,.74)'; g.fillRect(0, 0, w, 30 * s);
   g.fillStyle = '#ff5a3a'; g.beginPath(); g.arc(16 * s, 15 * s, 5 * s, 0, 7); g.fill();

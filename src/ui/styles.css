@@ -287,9 +287,17 @@ body.driver-mode #driveKeys{display:flex;flex-wrap:wrap;justify-content:center;g
 
 #spotNav{display:flex}
 body.driver-mode #spotNav,body.hookup #spotNav{display:none}
-#driveBar,#hookNav{display:none}
-body.driver-mode #driveBar{display:flex}
+#driveBar,#hookNav,#towBar{display:none}
+body.driver-mode:not(.tow-mode) #driveBar{display:flex}
+body.tow-mode #towBar{display:flex}
 body.hookup #hookNav{display:flex}
+
+#towCue{display:none;position:fixed;bottom:56px;left:50%;transform:translateX(-50%);z-index:4;padding:8px 14px;border-radius:12px;gap:12px;align-items:center;font-size:13.5px;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+body.tow-mode #towCue{display:flex}
+#towAng{font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(57,198,165,.18);color:#6de0a7;font-variant-numeric:tabular-nums}
+#towAng.warn{background:rgba(244,182,58,.22);color:#ffd27a}
+#towAng.bad{background:rgba(255,84,70,.28);color:#ff9b94}
+#towMsg{color:#dde6ee}
 
 /* shift Spotter panels below persistent top bar */
 body:not(.driver-mode):not(.hookup) #stage{top:64px}
