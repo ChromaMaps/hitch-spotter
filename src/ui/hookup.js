@@ -22,7 +22,7 @@ function startHookup(){
 let HS=[];
 function hsScreen(s){ if(R.world) return R.world.hotspotScreen(s); const p=s.p; if(V3.on) return proj3(p[0],p[1],p[2]); return [SX(p[0]-OBX*p[2]),SY(p[1]-OBL*p[2]),1]; }
 function drawHotspots(){
-  HS=[]; if(S.state!=='hookup') return;
+  HS=[]; if(S.state!=='hookup'){ if(hbEl) hbEl.hidden=true; hbStop(); return; }
   screenT(); const hov=HOOK_UI.hover;
   for(const s of hotspots()){ const q=hsScreen(s); if(!q) continue; const r=13; HS.push({...s,x:q[0],y:q[1],r:r+4});
     const hot=hov&&hov.id===s.id&&hov.arg===s.arg;

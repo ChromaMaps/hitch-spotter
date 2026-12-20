@@ -297,7 +297,7 @@ body:not(.driver-mode):not(.hookup) #side{top:64px}
 
 /* tutorial callout bubble anchored directly to the active 3D hookup part */
 #hookBubble{position:fixed;z-index:5;width:268px;padding:11px 13px;border-radius:13px;border-left:3px solid var(--go);box-shadow:0 14px 36px rgba(0,0,0,.5);pointer-events:auto;transition:left .14s ease-out,top .14s ease-out}
-#hookBubble[hidden]{display:none}
+#hookBubble[hidden],body:not(.hookup) #hookBubble{display:none!important}
 #hookBubble .hbTop{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--go);font-weight:700;margin-bottom:4px}
 #hookBubble .hbHint{color:var(--mute);font-weight:600}
 #hookBubble .hbTitle{font-size:16px;font-weight:700;color:var(--ink);line-height:1.25}
