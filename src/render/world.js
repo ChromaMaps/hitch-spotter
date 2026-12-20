@@ -244,15 +244,16 @@ function legacyCamera(dt) {
 const TOP = { c: new THREE.Vector3(), d: 20, init: false };
 function topCamera(dt) {
   let pts;
-  if (hookOn()) pts = [[S.tr.x - 1.7, S.tr.y - 1.5], [S.tr.x + 1.7, S.tr.y + 1.3]];
+  if (hookOn()) pts = [[S.tr.x - 0.85, S.tr.y - 0.65], [S.tr.x + 0.45, S.tr.y + 0.65]];
   else pts = [...truckPoly(), ...trailerBox()];
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-  const m = hookOn() ? .2 : 1.6; x0 -= m; x1 += m; y0 -= m; y1 += m;
+  const m = hookOn() ? .12 : 1.6; x0 -= m; x1 += m; y0 -= m; y1 += m;
   const va = viewArea(), W = innerWidth, H = innerHeight, vf = 42 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * W / H);
-  const d = Math.max((x1 - x0) / 2 * W / Math.max(1, va.x1 - va.x0) / Math.tan(hf / 2), (y1 - y0) / 2 * H / Math.max(1, va.y1 - va.y0) / Math.tan(vf / 2) * 1.08);
+  const dBase = Math.max((x1 - x0) / 2 * W / Math.max(1, va.x1 - va.x0) / Math.tan(hf / 2), (y1 - y0) / 2 * H / Math.max(1, va.y1 - va.y0) / Math.tan(vf / 2) * 1.08);
+  const d = hookOn() ? dBase * clamp(HC.zoom, 0.45, 2.2) : dBase;
   const k = TOP.init ? 1 - Math.exp(-dt * 2.5) : 1; TOP.init = true;
   TOP.c.lerp(w3((x0 + x1) / 2, (y0 + y1) / 2, 0), k); TOP.d = lerp(TOP.d, d, k);
-  const el = 1.18;                                                       // about 68° down, from the south
+  const el = hookOn() ? 1.48 : 1.18;                                     // hookup: true close-up top-down (~85°)
   camera.position.set(TOP.c.x, TOP.c.y + Math.sin(el) * TOP.d, TOP.c.z + Math.cos(el) * TOP.d);
   camera.up.set(0, 1, 0); camera.lookAt(TOP.c); camera.fov = 42; camera.near = .1;
   return va;

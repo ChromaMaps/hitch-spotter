@@ -59,35 +59,43 @@ export function makeTrailer() {
   const BLK = mat('#1b1e22', { rough: 0.55, metal: 0.25 }), ZN = mat('#bfc5cb', { rough: 0.32, metal: 0.8 });
   for (const s of [-1, 1]) body.add(beam([-0.08, RAIL_Y0, s * 0.03], [-1.38, RAIL_Y1, s * 0.8], 0.05, 0.076, S2, 0.006));
   body.add(beam([-1.1, rail.y(-1.1) - 0.02, -rail.z(-1.1)], [-1.1, rail.y(-1.1) - 0.02, rail.z(-1.1)], 0.05, 0.05, S2, 0.005));   // cross brace
-  // ---- A-frame coupler, 2-5/16": pressed housing, wings welded on the rails, socket, lever latch, pin ----
+  // ---- A-frame coupler, 2-5/16": stamped zinc Posi-Lock housing with push-down trigger latch & integrated safety lock pin ----
   const coupler = new THREE.Group(); body.add(coupler);
   const SY = SOCK_Y;
-  coupler.add(profile([[0.042, SY - 0.015], [0.058, SY + 0.005], [0.06, SY + 0.03], [0.05, SY + 0.052], [0.028, SY + 0.064], [-0.12, SY + 0.064], [-0.2, SY + 0.05],
-    [-0.27, SY + 0.02], [-0.34, SY - 0.005], [-0.34, SY - 0.045], [-0.07, SY - 0.045], [-0.045, SY - 0.015]], 0.112, 0, BLK, 0.008));
-  coupler.add(plate([[-0.14, -0.06], [-0.36, -0.22], [-0.42, -0.22], [-0.42, 0.22], [-0.36, 0.22], [-0.14, 0.06]], SY - 0.052, SY - 0.044, BLK, [], 0.002));   // wings
-  for (const s of [-1, 1]) for (const x of [-0.22, -0.32]) {                                       // bolts through the housing, nuts on the far side
-    const b = hex(0.012, 0.01, ZN); b.rotation.x = Math.PI / 2; b.position.set(x, SY - 0.02, s * 0.061); coupler.add(b);
+  const ZN_BODY = mat('#c8cfd4', { rough: 0.28, metal: 0.82 });
+  const ZN_DARK = mat('#9ca5ad', { rough: 0.36, metal: 0.78 });
+  // stamped steel body + rounded ball cap dome
+  coupler.add(profile([[0.045, SY - 0.015], [0.062, SY + 0.008], [0.064, SY + 0.032], [0.052, SY + 0.056], [0.028, SY + 0.066], [-0.11, SY + 0.066], [-0.19, SY + 0.054],
+    [-0.27, SY + 0.024], [-0.34, SY - 0.002], [-0.34, SY - 0.045], [-0.072, SY - 0.045], [-0.045, SY - 0.015]], 0.114, 0, ZN_BODY, 0.009));
+  // rolled lower lip flange around the ball socket
+  coupler.add(plate([[0.068, -0.058], [0.068, 0.058], [-0.08, 0.068], [-0.34, 0.064], [-0.34, -0.064], [-0.08, -0.068]], SY - 0.048, SY - 0.038, ZN_DARK, [], 0.002));
+  // dark mounting wings welded onto the A-frame rails
+  coupler.add(plate([[-0.14, -0.062], [-0.36, -0.22], [-0.42, -0.22], [-0.42, 0.22], [-0.36, 0.22], [-0.14, 0.062]], SY - 0.054, SY - 0.046, BLK, [], 0.002));
+  for (const s of [-1, 1]) for (const x of [-0.22, -0.32]) {                                       // hex bolts + washers through stamped sides
+    const w = hex(0.016, 0.004, ZN); w.rotation.x = Math.PI / 2; w.position.set(x, SY - 0.016, s * 0.061); coupler.add(w);
+    const b = hex(0.012, 0.012, ZN); b.rotation.x = Math.PI / 2; b.position.set(x, SY - 0.016, s * 0.066); coupler.add(b);
   }
   for (const s of [-1, 1]) { const b = hex(0.011, 0.012, ZN); b.position.set(-0.39, SY - 0.04, s * 0.19); coupler.add(b); }
   const cup = new THREE.Mesh(new THREE.SphereGeometry(0.031, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat('#0c0d0f', { rough: 0.7, side: THREE.DoubleSide }));
   cup.position.set(0, SY, 0); coupler.add(cup);                                                    // ball socket, open downward
-  coupler.add(plate([[-0.03, -0.05], [-0.03, 0.05], [-0.07, 0.05], [-0.07, -0.05]], SY + 0.064, SY + 0.067, mat('#e8c02e', { rough: 0.5 }), [], 0.001));   // rating label
-  // lever latch: hinged at the front over the ball, lift the back end to open
-  const latch = new THREE.Group(); latch.position.set(-0.035, SY + 0.07, 0); body.add(latch);
-  latch.add(rbox(-0.16, 0.012, -0.004, 0.008, -0.013, 0.013, ZN, 0.004));
-  latch.add(rbox(-0.185, -0.15, -0.002, 0.028, -0.016, 0.016, ZN, 0.006));                        // grip, turned up
-  latch.add(tube([0, 0, -0.05], [0, 0, 0.05], 0.006, ZN));                                         // hinge pin
-  for (const z of [-0.046, 0.046]) coupler.add(sidePlate([[-0.055, SY + 0.06], [0.0, SY + 0.06], [0.012, SY + 0.072], [-0.004, SY + 0.084], [-0.03, SY + 0.084]], z - 0.004, z + 0.004, BLK, [circle(-0.035, SY + 0.07, 0.0065, 10)]));   // hinge ears
-  latch.add(sidePlate([[-0.05, 0], [-0.05, -0.03], [-0.02, -0.03], [-0.02, 0]], -0.004, 0.004, ZN, [circle(-0.035, -0.02, 0.006, 10)]));   // lock tab
-  // coupler pin: through the housing and the lock tab, or hanging on its lanyard
+  // front lock-saddle plate & low side ears (matching the stamped Posi-Lock style in the screenshot)
+  coupler.add(rbox(-0.145, -0.032, SY + 0.062, SY + 0.072, -0.046, 0.046, ZN_DARK, 0.004));
+  for (const z of [-0.036, 0.036]) coupler.add(sidePlate([[-0.125, SY + 0.068], [-0.045, SY + 0.068], [-0.038, SY + 0.098], [-0.078, SY + 0.106], [-0.12, SY + 0.096]], z - 0.0045, z + 0.0045, ZN_BODY, [circle(-0.088, SY + 0.085, 0.0068, 12)]));
+  // push-and-lock Posi-Lock trigger lever: snaps flat down into the saddle when latched, lifts modestly when open
+  const latch = new THREE.Group(); latch.position.set(-0.056, SY + 0.078, 0); body.add(latch);
+  latch.add(rbox(-0.072, 0.014, -0.006, 0.022, -0.028, 0.028, ZN_BODY, 0.006));                    // sculpted thumb trigger body
+  latch.add(rbox(-0.086, -0.058, 0.008, 0.032, -0.031, 0.031, ZN_DARK, 0.005));                    // ridged thumb push pad
+  latch.add(rbox(-0.056, -0.012, -0.018, 0.0, -0.026, 0.026, ZN_DARK, 0.003));                     // internal jaw link
+  latch.add(tube([0, 0, -0.042], [0, 0, 0.042], 0.0058, ZN));                                      // pivot rivet
+  // compact integrated safety lock pin (slides right through the side ears under the push-down trigger; stowed cleanly beside housing when unlocked)
   const pinIn = new THREE.Group(); body.add(pinIn);
-  pinIn.add(tube([-0.07, SY + 0.05, -0.075], [-0.07, SY + 0.05, 0.068], 0.0055, ZN));
-  pinIn.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 8, 20), ZN), -0.07, SY + 0.05, -0.078));
-  pinIn.add(wire([[-0.07, SY + 0.05, 0.064], [-0.03, SY + 0.05, 0.068], [-0.025, SY + 0.03, 0.066], [-0.07, SY + 0.028, 0.062], [-0.11, SY + 0.04, 0.062]], 0.0022, ZN, 24));
+  pinIn.add(tube([-0.088, SY + 0.085, -0.052], [-0.088, SY + 0.085, 0.052], 0.0058, ZN));          // cross pin through ears
+  pinIn.add(tube([-0.088, SY + 0.085, -0.052], [-0.088, SY + 0.085, -0.062], 0.010, ZN));          // rounded pin head
+  pinIn.add(wire([[-0.088, SY + 0.085, -0.058], [-0.088, SY + 0.118, -0.044], [-0.088, SY + 0.124, 0.0], [-0.088, SY + 0.118, 0.044], [-0.088, SY + 0.085, 0.052]], 0.0024, ZN, 26)); // wire snap bail clipped over trigger
   const pinHang = new THREE.Group(); body.add(pinHang);
-  pinHang.add(wire([[-0.24, SY + 0.0, -0.062], [-0.235, SY - 0.06, -0.068], [-0.2, SY - 0.1, -0.07], [-0.16, SY - 0.09, -0.068]], 0.0018, ZN, 20));   // lanyard
-  pinHang.add(tube([-0.16, SY - 0.09, -0.07], [-0.16, SY - 0.24, -0.07], 0.0055, ZN));
-  pinHang.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 8, 20), ZN), -0.16, SY - 0.075, -0.07));
+  pinHang.add(tube([-0.115, SY + 0.054, -0.072], [-0.065, SY + 0.054, -0.072], 0.0052, ZN));       // compact pin tucked in side clip holder (never dangling low!)
+  pinHang.add(tube([-0.115, SY + 0.054, -0.072], [-0.122, SY + 0.054, -0.072], 0.0095, ZN));
+  pinHang.add(wire([[-0.118, SY + 0.054, -0.072], [-0.09, SY + 0.076, -0.078], [-0.065, SY + 0.054, -0.072]], 0.0022, ZN, 16));
   // safety-chain anchors under each rail
   for (const s of [-1, 1]) {
     const x = CH_X, z = s * rail.z(x), y = rail.y(x) - 0.038;
@@ -186,7 +194,7 @@ export function makeTrailer() {
     const d = g.d, ang = Math.atan2(d, -AXLE);                      // tongue drop about the axle
     body.rotation.z = -ang; body.position.set(AXLE * (1 - Math.cos(ang)), AXLE * Math.sin(ang), 0);   // pivot about the axle
     const k = Math.min(1, dt * 9);
-    latchA += ((h.latched ? 0 : -0.95) - latchA) * k; latch.rotation.z = latchA;
+    latchA += ((h.latched ? 0 : -0.62) - latchA) * k; latch.rotation.z = latchA;
     pinIn.visible = h.pinned; pinHang.visible = !h.pinned;
     stowA += ((h.stowed ? -Math.PI / 2 : 0) - stowA) * k; if (Math.abs(stowA) < 0.002) stowA = 0;
     jack.rotation.z = stowA; stowLeg.visible = stowA !== 0; leg.visible = foot.visible = stowA === 0;

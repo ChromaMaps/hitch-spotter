@@ -18,7 +18,7 @@ function setView(m,quiet,remember=true){
   S.cam.init=false; if(!quiet) toast(m==='pov'?'<b>Spotter view</b>: what you see standing by the trailer. Drag to look around.':m==='chase'?'<b>3D view</b>: drag to orbit, scroll to zoom.':'<b>Top view</b>',2200);
 }
 const HOOK_ANGLES=['pov','side','close','high','top'];
-const HOOK_ORBITS={side:[1.75,0.54,3.2],close:[1.48,0.25,1.58],high:[1.78,1.28,3.1]};
+const HOOK_ORBITS={side:[1.62,0.14,1.55],close:[1.05,0.34,1.15],high:[1.78,1.18,2.6]};
 const HC={angle:'pov',az:0,el:0,zoom:1};
 function resetHookView(){
   HC.az=HC.el=V3.yawOff=V3.pitchOff=0; HC.zoom=1; V3.drag=null;
@@ -29,6 +29,7 @@ function setHookAngle(angle){
   HC.angle=angle; resetHookView(); setView(angle==='pov'?'pov':angle==='top'?'top':'chase',true,false);
   if(!V3.on) HC.angle='top';
   $('hookAngle').value=HC.angle; $('hookAngle').disabled=V3.ok===false&&!R.world; $('resetAngle').disabled=!V3.on;
+  document.querySelectorAll('#hookViewSeg button[data-hview]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hview===HC.angle)));
 }
 function cycleView(){
   if(driveActive()) return toggleDriverView();
@@ -62,6 +63,7 @@ for(const [id,cls,on,off] of [['guideDetails','hook-details','Hide guide details
 $('menuGuide').addEventListener('click',()=>{ if(G.keyboardLesson) $('hookGuide').click(); setHookPanel(null); });
 $('hookMenu').querySelectorAll('[data-proxy]').forEach(b=>b.addEventListener('click',()=>{setHookPanel(null); $(b.dataset.proxy).click();}));
 $('hookAngle').addEventListener('change',e=>setHookAngle(e.target.value));
+document.querySelectorAll('#hookViewSeg button[data-hview]').forEach(b=>b.addEventListener('click',()=>{ setHookAngle(b.dataset.hview); b.blur(); }));
 $('resetAngle').addEventListener('click',resetHookView);
 $('viewBtn').addEventListener('click',cycleView);
 window.addEventListener('keydown',e=>{
@@ -81,6 +83,6 @@ cv.addEventListener('pointermove',e=>{ if(!V3.drag) return; const dx=e.clientX-V
   else { V3.orbit.az-=dx*0.006; V3.orbit.el=clamp(V3.orbit.el+dy*0.005,0.08,1.35); } });
 const endDrag=()=>{ V3.drag=null; }; cv.addEventListener('pointerup',endDrag); cv.addEventListener('pointercancel',endDrag); cv.addEventListener('lostpointercapture',endDrag);
 cv.addEventListener('dblclick',()=>{ if(hookOn()){ resetHookView(); return; } V3.yawOff=0; V3.pitchOff=0; V3.orbit={az:-2.2,el:0.42,r:13}; });
-cv.addEventListener('wheel',e=>{ if(hookOn()&&V3.on){ e.preventDefault(); zoomHookView(clamp(e.deltaY,-180,180)*0.0015); return; } if(V3.mode!=='chase') return; e.preventDefault(); V3.orbit.r=clamp(V3.orbit.r*Math.exp(e.deltaY*0.001),4,30); },{passive:false});
+cv.addEventListener('wheel',e=>{ if(hookOn()){ e.preventDefault(); zoomHookView(clamp(e.deltaY,-180,180)*0.0015); return; } if(V3.mode!=='chase') return; e.preventDefault(); V3.orbit.r=clamp(V3.orbit.r*Math.exp(e.deltaY*0.001),4,30); },{passive:false});
 
 export { VIEWS, VNAME, setView, HOOK_ANGLES, HOOK_ORBITS, HC, resetHookView, setHookAngle, cycleView, adjustHookView, zoomHookView, setHookPanel, endDrag };

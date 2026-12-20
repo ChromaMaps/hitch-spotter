@@ -13,7 +13,7 @@ const hk$=id=>$(id);
 function startHookup(){
   if(!(S.state==='parked'&&S.result?.ok)) return;
   S.state='hookup'; resetLightCheck(S.hook); S.hook=H0(); S.hook.t0=S.t; TRAIL.key=''; $('result').style.display='none'; document.body.classList.add('hookup'); S.cam.init=false;
-  setHookPanel(null); setHookAngle(G.practiceOnly?'close':'pov');
+  setHookPanel(null); setHookAngle('close');
   if(G.practiceOnly||G.driverMode) return;
   toast(S.easy?'<b>Hookup</b>: follow the checklist on the right. Click the parts or use the buttons.':'<b>Hookup</b>: you know the procedure. Checklist hidden in normal mode.',3400);
 }
