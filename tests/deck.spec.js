@@ -56,25 +56,29 @@ test('tire, Normal: the wrong step is refused and counted, and the nuts go in st
   expect(errors).toEqual([]);
 });
 
-const cam = page => S(page, () => { const c = window.__hitch.R.world.camera, r = v => Math.round(v * 20) / 20; return [r(c.position.x), r(c.position.y), r(c.position.z)]; });
-const still = async page => { let a; await expect.poll(async () => { const b = await cam(page), same = JSON.stringify(a) === JSON.stringify(b); a = b; return same; }, { intervals: [400], timeout: 30_000 }).toBe(true); return a; };
+const cam = page => S(page, () => window.__hitch.R.world.camera.position.toArray());
+// how far the camera moved, in metres. It eases to a stop, so a few centimetres is still the same view; the next step's view is over a metre away
+const moved = async (page, a) => { const b = await cam(page); return Math.hypot(...b.map((v, i) => v - a[i])); };
+const frames = (page, n) => page.evaluate(n => new Promise(r => { const f = () => n-- > 0 ? requestAnimationFrame(f) : r(); f(); }), n);          // a click only reaches the camera on the next frame
+const still = async page => { for (let n = 0; n < 60; n++) { const a = await cam(page); await frames(page, 8); if (await moved(page, a) < 0.01 && await S(page, () => window.__hitch.R.world.arrived())) return cam(page); } throw new Error('the camera never settled'); };
+const same = async (page, a) => { await still(page); expect(await moved(page, a)).toBeLessThan(0.25); };
 
 test('the view stays put when a step ends, and a view you choose or move is never taken away', async ({ page }) => {
   await open(page);
   await job(page, 'tire');
   await go(page, TIRE[0]);
-  const a = await still(page); await page.waitForTimeout(800); expect(await cam(page)).toEqual(a);            // Follow: no jump when the step ends
+  const a = await still(page); await page.waitForTimeout(800); await same(page, a);            // Follow: no jump when the step ends
   await page.click('#viewRow [data-v=low]'); const b = await still(page);
-  await go(page, TIRE[1]); await go(page, TIRE[2]); expect(await still(page)).toEqual(b);                      // a picked angle holds through the next steps
+  await go(page, TIRE[1]); await go(page, TIRE[2]); await same(page, b);                      // a picked angle holds through the next steps
   await page.click('#viewRow [data-v=close]'); await still(page);
   await page.mouse.move(500, 330); await page.mouse.down(); await page.mouse.move(640, 300, { steps: 4 }); await page.mouse.up();
-  const c = await still(page); await go(page, TIRE[3]); await go(page, TIRE[4]); expect(await still(page)).toEqual(c);
+  const c = await still(page); await go(page, TIRE[3]); await go(page, TIRE[4]); await same(page, c);
   await job2(page, 'hookup');
   await page.mouse.move(500, 330); await page.mouse.down(); await page.mouse.move(420, 300, { steps: 4 }); await page.mouse.up();
   const d = await still(page);
   for (let i = 0; i < 3; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await page.waitForTimeout(300); await simSteps(page, 200); }
   await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
-  expect(await still(page)).toEqual(d);
+  await same(page, d);
 });
 const job2 = (page, m) => page.click(`#jobNav [data-job=${m}]`);
 
