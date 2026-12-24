@@ -329,7 +329,7 @@ let tick = 0;
 // ---------- the tow mirrors, large, over the windshield: both of them, or the one you turned to ----------
 const sides = () => ({ both: [-1, 1], left: [-1], right: [1] })[G.drivePerspective] || [];
 const mirScene = new THREE.Scene(), mirCam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10);
-const glassPart = (w, h) => { const rt = makeRT(w, h); rt.samples = 4; const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: rt.texture })); m.position.z = 1; mirScene.add(m); return { rt, m, aspect: w / h }; };
+const glassPart = (w, h) => { const rt = makeRT(w, h); const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: rt.texture })); m.position.z = 1; mirScene.add(m); return { rt, m, aspect: w / h }; };
 const panels = {}; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#0c1015', toneMapped: false })); mirScene.add(c); panels[s] = { flat: glassPart(640, 560), wide: glassPart(640, 256), c }; }
 function roundRect(x, y, w, h, r) {                                          // with picture coordinates across the whole rectangle
   const p = new THREE.Shape(); p.moveTo(x + r, y); p.lineTo(x + w - r, y); p.quadraticCurveTo(x + w, y, x + w, y + r); p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
@@ -478,11 +478,12 @@ function keepPace() {
   if (d > 400) { if (++pace.slow >= 8) { pace.slow = 0; easeOff(); } return; }                    // one long gap is a pause, eight in a row is a slow machine
   pace.slow = 0; pace.sum += d; if (++pace.n < 90) return;
   const avg = pace.sum / pace.n; pace.sum = pace.n = 0;
-  if (avg > 27) easeOff();
+  if (avg > 27) easeOff(); else if (avg < 20 && !pace.eased) smoothGlass(4);
 }
+const smoothGlass = n => { for (const s of [-1, 1]) for (const g of [panels[s].flat, panels[s].wide]) if (g.rt.samples !== n) { g.rt.dispose(); g.rt.samples = n; } };      // edge smoothing in the large mirrors: only once the machine has shown it is quick
 function easeOff() {
+  pace.eased = true; smoothGlass(0);
   const r = renderer.getPixelRatio(); if (r > 0.75) renderer.setPixelRatio(r > 1 ? 1 : 0.75);
-  for (const s of [-1, 1]) for (const g of [panels[s].flat, panels[s].wide]) if (g.rt.samples) { g.rt.dispose(); g.rt.samples = 0; }      // the large mirrors give up edge smoothing first
 }
 function viewKind() {
   if (S.state === 'tire' || !G.started) return 'guide';

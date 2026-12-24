@@ -112,14 +112,14 @@ test('tow opens on both mirrors, and steering toward the mirror that shows more 
   const errors = await open(page);
   await job(page, 'tow');
   expect(await S(page, () => window.__hitch.G.drivePerspective)).toBe('both');
-  await page.keyboard.down('ArrowDown'); await page.keyboard.down('ArrowLeft'); await simSteps(page, 12); await page.keyboard.up('ArrowLeft'); await simSteps(page, 5);
-  const d = await S(page, () => window.__hitch.S.tk.d); await simSteps(page, 45);
-  expect(await S(page, () => window.__hitch.S.tk.d)).toBe(d); expect(d).toBeLessThan(-0.2);                              // the wheel stays where you leave it
-  expect(await S(page, () => { const { tr } = window.__hitch.S; return tr.x - 5.5 * Math.cos(tr.ph); })).toBeLessThan(-0.2);   // steer left in reverse: the tail goes right (the rig faces +y, so right is -x)
-  expect(await S(page, () => window.__hitch.S.tow.coach.more)).toBe('right');
-  const a = await S(page, () => Math.abs(window.__hitch.S.tow.gamma));
-  await page.keyboard.down('ArrowRight'); await simSteps(page, 95); await page.keyboard.up('ArrowRight'); await page.keyboard.up('ArrowDown');
-  expect(await S(page, () => Math.abs(window.__hitch.S.tow.gamma))).toBeLessThan(a - 0.1);
+  const r = await S(page, () => {                                                                                       // all in one go, so a slow machine cannot add time in between
+    const H = window.__hitch, s = H.S, go = (sig, n) => { window.__extSig = sig; for (let i = 0; i < n; i++) H.step(0.05); };
+    go({ back: true, left: true }, 12); const d = s.tk.d; go({ back: true }, 50);
+    const o = { d, held: s.tk.d, tail: s.tr.x - 5.5 * Math.cos(s.tr.ph), more: s.tow.coach.more, a: Math.abs(s.tow.gamma) }; go({ back: true, right: true }, 95); window.__extSig = null; o.b = Math.abs(s.tow.gamma); return o;
+  });
+  expect(r.held).toBe(r.d); expect(r.d).toBeLessThan(-0.2);                                                              // the wheel stays where you leave it
+  expect(r.tail).toBeLessThan(-0.2);                                                                                     // steer left in reverse: the tail goes right (the rig faces +y, so right is -x)
+  expect(r.more).toBe('right'); expect(r.b).toBeLessThan(r.a - 0.1);
   expect(errors).toEqual([]);
 });
 
@@ -162,9 +162,9 @@ test('the edge of the yard stops the rig, says so, and lets it back in', async (
   await expect(page.locator('#scT')).toHaveText('Edge of the yard'); await expect(page.locator('#deckNext')).toHaveText('Start again');
   await S(page, () => { window.__extSig = { fwd: true }; for (let i = 0; i < 60; i++) window.__hitch.step(0.05); window.__extSig = null; });
   expect(await S(page, () => window.__hitch.S.edge)).toBe('');
-  await page.click('#jobNav [data-job=driver]');
+  await page.click('#jobNav [data-job=driver]'); await expect(page.locator('#deckNext')).toBeHidden();
   expect(await go('fwd')).toEqual(['ahead', 0]);
-  await expect(page.locator('#deckNext')).toHaveText('Start again');
+  await expect(page.locator('#deckNext')).toBeVisible(); await expect(page.locator('#deckNext')).toHaveText('Start again');
   await page.locator('#deckNext').dispatchEvent('click');
   expect(await S(page, () => window.__hitch.S.edge)).toBe('');
 });
