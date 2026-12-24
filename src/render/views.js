@@ -14,7 +14,7 @@ function setView(m,quiet,remember=true){
   if(m!=='top'&&!R.world&&!initGL()){ toast('3D view needs WebGL, which this browser has turned off. Staying in top view.',3200); m='top'; }
   if(m==='pov'&&S.hook) S.hook.wrists={};
   V3.mode=m; V3.on=m!=='top'; document.body.classList.toggle('v3',V3.on); $('viewBtn').textContent='View: '+VNAME[m]; V3.yawOff=0; V3.pitchOff=0;
-  if(remember) try{ localStorage.setItem('hitchView',m); }catch(e){}
+  if(remember) try{ localStorage.setItem('hitchView2',m); }catch(e){}
   S.cam.init=false; if(!quiet) toast(m==='pov'?'<b>Spotter view</b>: what you see standing by the trailer. Drag to look around.':m==='chase'?'<b>3D view</b>: drag to orbit, scroll to zoom.':'<b>Top view</b>',2200);
 }
 const HOOK_ANGLES=['pov','side','close','high','top'];

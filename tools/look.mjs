@@ -10,7 +10,7 @@ const errs = []; p.on('pageerror', e => errs.push(String(e)));
 await p.route(/cdn\.jsdelivr\.net|storage\.googleapis\.com|fonts\.g/, r => r.abort());
 await p.goto('http://localhost:4173/');
 await p.waitForFunction(() => window.__hitch && window.__hitch.R.world, null, { timeout: 60000 });
-await p.click('#startKb');
+await p.evaluate(() => window.__hitch.goMode('spotter'));
 await p.waitForTimeout(600);
 await p.screenshot({ path: `${out}/ui-top.png` });
 // park the truck 2.5 m out and look at it from set orbits (camera set directly)

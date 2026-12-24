@@ -4,9 +4,13 @@ Training simulator for field crews: spot a truck back to a trailer, drive it you
 
 **Open it:** https://chromamaps.github.io/hitch-spotter/ · offline copy: https://chromamaps.github.io/hitch-spotter/hitch-spotter-offline.html
 
-- **Spotter mode:** signal the driver with webcam hand signals (beckon, slow, stop) or the keyboard. The driver reacts 0.5 s later.
-- **Drive & hook up:** back the pickup to the trailer from the driver's seat with live mirrors, a rear camera on the dash, and an AI spotter in the left mirror. Optional webcam head tracking lets you look around the cab.
-- **Hookup:** jack, latch, pin, stow, cross the chains, receiver pin, cord, light check. Out-of-order steps and pinch points are logged as mistakes.
+- **Spot the truck:** signal the driver with webcam hand signals (beckon, slow, stop), the deck or the keyboard. The driver reacts 0.5 s later.
+- **Drive it yourself:** back the pickup to the trailer from the driver's seat with live mirrors, a rear camera on the dash, and an AI spotter in the left mirror. Optional webcam head tracking lets you look around the cab.
+- **Hook up the trailer:** jack, latch, pin, stow, cross the chains, receiver pin, cord, light check. Out-of-order steps and pinch points are logged as mistakes.
+- **Back the trailer:** reverse a coupled trailer into a bay, straight or at 90 degrees.
+- **Change a tire:** with the kit stored in a Chevrolet or Ford pickup: screw jack, handle, wheel wrench and wheel blocks.
+
+**Easy** shows each step. **Normal** hides the steps and counts mistakes.
 
 The webcam video stays on the computer.
 
@@ -37,10 +41,15 @@ src/
   input/           keys, webcam hand signals (beckon engine), webcam head tracking
   render/
     world.js       Three.js renderer for every view
-    art/           the models: truck, trailer, worker, props (smooth low-poly, built in code)
+    yard.js        the night yard and its work light
+    guide.js       camera that follows the step you are on
+    tire3d.js      tire change: motions and part labels
+    art/           the models, built in code: truck, trailer and worker (blocky), shop.js (detailed tire, wheel, jack and tools)
     legacy3d.js, top2d.js   old voxel WebGL and 2D canvas: fallback if the world renderer can't start
     models.js      box models for the trailer, props and hookup parts
-  ui/              panels, coaching, result card, start screen, styles.css
+  ui/
+    deck.js, night.css   the interface: job bar, view bar, part labels, control deck
+    others, styles.css   coaching, results, and the old panels, shown only when WebGL is missing (`body.classic`)
 tests/             Playwright specs
 legacy/            the single-file versions this repo started from (v1, v2)
 ```
@@ -56,10 +65,10 @@ Every push to `main` runs lint, the sim import check and the Playwright tests, t
 ## Roadmap
 
 1. **Repo and one renderer** (done): modules, tests, Pages; every view drawn by `world.js`.
-2. **New look** (this release): smooth low-poly truck, trailer and posable worker built in `src/render/art/`; soft light. Each spotter signal reads in the left mirror (`tests/mirror.spec.js`).
-3. **Feel and trailer backing:** suspension, gamepad, mirror zoom, hitch-view camera; trailer-backing exercises.
+2. **New look** (done): smooth low-poly truck, trailer and posable worker built in `src/render/art/`; soft light. Each spotter signal reads in the left mirror (`tests/mirror.spec.js`).
+3. **Night shift** (this release): dark yard, control deck, guided camera, detailed tire change with the truck's own jack, sounds.
 4. **Webcam everywhere:** hand grab, crank and pinch for hookup; optional two-hand steering.
-5. **Change a tire, scoring:** tire checklist on the hookup engine, scenarios, replay.
+5. **Scoring:** scenarios, replay, suspension, gamepad.
 
 ## Credits
 

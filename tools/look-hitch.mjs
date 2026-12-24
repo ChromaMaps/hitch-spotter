@@ -10,7 +10,7 @@ const errs = []; p.on('pageerror', e => errs.push(String(e)));
 await p.route(/cdn\.jsdelivr\.net|storage\.googleapis\.com|fonts\.g/, r => r.abort());
 await p.goto('http://localhost:4173/');
 await p.waitForFunction(() => window.__hitch && window.__hitch.R.world, null, { timeout: 60000 });
-await p.click('#practice');
+await p.evaluate(() => window.__hitch.goMode('hookup'));
 await p.waitForTimeout(500);
 const steps = n => p.evaluate(n => { for (let i = 0; i < n; i++) window.__hitch.step(0.05); }, n);
 const crank = async (d, n) => { await p.evaluate(d => { window.__hitch.hook().crank = d; }, d); await steps(n); await p.evaluate(() => { window.__hitch.hook().crank = 0; }); };

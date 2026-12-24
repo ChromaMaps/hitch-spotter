@@ -108,8 +108,8 @@ function hotspots(){
   const h=S.hook, g=hookGeom(h), d=g.d, jy=0.34, L=[], tr=(x,y,z)=>{ const w=toWorld([S.tr.x,S.tr.y],S.tr.ph,x,y); return [w[0],w[1],z]; };
   const tk=(p)=>{ const w=toWorld([S.tk.x,S.tk.y],S.tk.th,p[0],p[1]); return [w[0],w[1],p[2]+g.tz]; };
   if(!h.stowed) L.push({id:'crank',p:tr(-0.5,jy+0.115,0.93-d),lab:'Jack crank (hold, or hold J)',ico:'J',hold:true});
-  L.push({id:'latch',p:tr(-0.15,0,0.77-d),lab:h.latched?'Open latch':'Close latch (L)',ico:'L',done:h.latched});
-  L.push({id:'pin',p:tr(h.pinned?-0.07:-0.16,-0.085,(h.pinned?0.72:0.55)-d),lab:h.pinned?'Pull pin':'Insert pin (P)',ico:'P',done:h.pinned});
+  L.push({id:'latch',p:tr(-0.12,0,0.775-d),lab:h.latched?'Open latch':'Close latch (L)',ico:'L',done:h.latched});
+  L.push({id:'pin',p:tr(-0.09,h.pinned?-0.06:-0.075,(h.pinned?0.755:0.724)-d),lab:h.pinned?'Pull pin':'Insert pin (P)',ico:'P',done:h.pinned});
   L.push({id:'stow',p:tr(-0.5,jy,0.62-d),lab:h.stowed?'Swing jack down':'Stow jack (T)',ico:'T',done:h.stowed});
   for(const s of ['D','P']){ const hooked=s==='D'?h.chainD:h.chainP; L.push({id:'chain',arg:s,p:tr(-0.58,(s==='D'?-1:1)*0.36,0.36-d),lab:hooked?`Unhook ${s==='D'?'driver':'passenger'}-side chain`:`${s==='D'?'Driver':'Passenger'}-side chain (${s==='D'?1:2})`,ico:s==='D'?'1':'2',sel:h.sel===s,done:!!hooked}); }
   if(h.sel) for(const s of ['D','P']) L.push({id:'loop',arg:s,p:tk(LOOP[s]),lab:`${s==='D'?'Driver':'Passenger'}-side loop (${s==='D'?1:2})`,ico:s==='D'?'1':'2',target:true});

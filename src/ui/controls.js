@@ -64,11 +64,11 @@ function driveDisplay(){
       const gDeg=Math.round(S.tow.gamma*180/Math.PI);
       const m=towMetrics();
       const angTxt=`Hitch ${Math.abs(gDeg)}° ${Math.abs(gDeg)<2?'straight':gDeg>0?'right':'left'}`;
-      const status=S.tow.done?`Parked in bay! ${S.tow.pullUps} pull-up${S.tow.pullUps===1?'':'s'}`
-        :S.tow.jackknife?'Jackknife limit — pull ahead (↑) to straighten!'
-        :m.inside?`Inside bay — hold steady (${(Math.max(0,3-S.tow.lockHeld)).toFixed(1)} s)`
-        :S.tow.warn?`Caution: sharp hitch angle (${Math.abs(gDeg)}°)`
-        :'Hand at bottom of wheel: ← sends trailer left · → sends trailer right';
+      const status=S.tow.done?`Parked in the bay with ${S.tow.pullUps} pull-up${S.tow.pullUps===1?'':'s'}.`
+        :S.tow.jackknife?'Jackknife. Pull ahead to straighten out.'
+        :m.inside?`In the bay. Hold still for ${(Math.max(0,3-S.tow.lockHeld)).toFixed(1)} s.`
+        :S.tow.warn?`Sharp angle, ${Math.abs(gDeg)}°. Pull ahead if it keeps growing.`
+        :'In reverse the trailer goes the other way: steer left to send it right.';
       $('towAng').textContent=angTxt;
       $('towAng').className=S.tow.jackknife?'bad':S.tow.warn?'warn':'ok';
       $('towMsg').textContent=status;
@@ -89,7 +89,7 @@ function driveDisplay(){
         $('tbWhy').textContent=next.why;
         const btn=$('tbAct');
         btn.hidden=false;
-        const lbl=next.k==='torque'?`Torque next lug (${S.tire.torqued.length+1}/6)`:next.btn;
+        const lbl=next.k==='torque'?`${next.btn} (${S.tire.torqued.length+1}/6)`:next.btn;
         if(btn.textContent!==lbl) btn.textContent=lbl;
         const star=$('tbStar');
         if(next.k==='torque'){
@@ -114,8 +114,7 @@ function enterDriverView(){
   for(const k in S.sig) S.sig[k]=false;
   G.driverMode=true; G.drivePerspective='dash';
   setView('chase',true,false); driveDisplay();
-  toast('<b>Driver seat</b>: Q/E mirrors · C dash · X rear window · ↓ reverse · Space park',2400);
-}
+ }
 function leaveDriverView(view='top'){
   if(!driveActive()) return;
   for(const k in S.sig) S.sig[k]=false;
@@ -151,7 +150,6 @@ function enterTowMode(scenario='straight'){
   initTow(scenario);
   setView('chase',true,false);
   driveDisplay();
-  toast(scenario==='alley'?'<b>90° alley dock</b>: sight-side turn into the bay. Pull ahead (↑) anytime to straighten.':'<b>Straight back</b>: reverse the trailer into the green target bay.',2600);
 }
 function enterTireMode(){
   for(const k in S.sig) S.sig[k]=false;
@@ -162,20 +160,19 @@ function enterTireMode(){
   initTire();
   setView('chase',true,false);
   driveDisplay();
-  toast('<b>Tire change</b>: follow the safety order on the bubble. Drag to orbit around the wheel.',2800);
 }
 const tbAct=$('tbAct');
 if(tbAct){
-  let pumpHold=false;
-  const stopPump=()=>{ if(pumpHold){ pumpHold=false; if(S.tire&&S.tire.pumping>0) S.tire.pumping=0; } };
+  let pumpHold=false;                                             // the jack is held, up or down
+  const stopPump=()=>{ if(pumpHold){ pumpHold=false; if(S.tire) S.tire.pumping=0; } };
   tbAct.addEventListener('pointerdown',e=>{
     const next=tireNextStep();
-    if(next&&next.k==='jack'&&e.button===0){ e.preventDefault(); initAudio(); pumpHold=true; S.tire.pumping=1; tbAct.setPointerCapture?.(e.pointerId); }
+    if(next?.hold&&e.button===0){ e.preventDefault(); initAudio(); pumpHold=true; S.tire.pumping=next.k==='jack'?1:-1; tbAct.setPointerCapture?.(e.pointerId); }
   });
   for(const ev of ['pointerup','pointercancel','lostpointercapture']) tbAct.addEventListener(ev,stopPump);
   tbAct.addEventListener('click',e=>{
-    if(e.detail&&S.tire?.pumping>0) return;
     const next=tireNextStep();
+    if(e.detail&&next?.hold) return;
     if(!next){ enterTireMode(); return; }
     if(next.k==='jack') tireAct('jack');
     else tireAct(next.k);
@@ -183,21 +180,26 @@ if(tbAct){
 }
 $('tireRestart')?.addEventListener('click',e=>{ enterTireMode(); e.currentTarget.blur(); });
 $('tireMenu')?.addEventListener('click',e=>{ $('driveExit').click(); e.currentTarget.blur(); });
-document.querySelectorAll('.modeSeg button[data-mode]').forEach(b=>b.addEventListener('click',()=>{
-  const m=b.dataset.mode;
-  if(m==='tire'){ enterTireMode(); }
-  else if(m==='tow'){ enterTowMode(S.tow?.scenario||'straight'); }
-  else if(m==='hookup'){ jumpToHookup(); }
-  else if(m==='driver'){
-    if(hookOn()||S.state==='tow'||S.state==='tire'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
-    enterDriverView();
-  } else {
-    if(hookOn()||S.state==='tow'||S.state==='tire'){ document.body.classList.remove('hookup'); S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; }
-    if(driveActive()) leaveDriverView('top');
-    else setView('top',true,false);
+/** Go to a job from anywhere. Moving between Spot and Drive in mid-run keeps the truck where it is. */
+function goMode(m){
+  const backing=G.started&&S.state==='run';
+  for(const k in S.sig) S.sig[k]=false;
+  document.body.classList.remove('hookup'); $('result').style.display='none'; $('start').style.display='none';
+  G.started=true; G.keyboardLesson=true; G.guideEnabled=S.easy; initAudio();
+  if(m==='tire') enterTireMode();
+  else if(m==='tow') enterTowMode(S.tow?.scenario||'straight');
+  else if(m==='hookup'){
+    if(S.state==='parked'&&S.result?.ok) return startHookup();
+    G.practiceOnly=true; G.driverMode=false; S.tr={x:S.setup.trX,y:0,ph:S.setup.trPh}; practiceAligned();
   }
-  b.blur();
-}));
+  else {
+    G.practiceOnly=false;
+    if(!backing){ G.driverMode=false; restart(); }
+    if(m==='driver') enterDriverView();
+    else { G.driverMode=false; setView((()=>{ try{ return localStorage.getItem('hitchView2')||'chase'; }catch{ return 'chase'; } })(),true,false); driveDisplay(); }
+  }
+}
+document.querySelectorAll('.modeSeg button[data-mode]').forEach(b=>b.addEventListener('click',()=>{ goMode(b.dataset.mode); b.blur(); }));
 document.querySelectorAll('#towBar button[data-tosc]').forEach(b=>b.addEventListener('click',()=>{ enterTowMode(b.dataset.tosc); b.blur(); }));
 document.querySelectorAll('#towBar button[data-toview]').forEach(b=>b.addEventListener('click',()=>{ chooseDriverView(b.dataset.toview); b.blur(); }));
 $('towRestart')?.addEventListener('click',e=>{ enterTowMode(S.tow?.scenario||'straight'); e.currentTarget.blur(); });
@@ -244,4 +246,4 @@ window.addEventListener('keydown',e=>{
   else if(k==='z'){ e.preventDefault(); headRecentre(); V3.orbit={az:-2.2,el:.42,r:13}; toast('View recentred',1000); }
 },{capture:true});
 
-export { uiHead, driveActive, swOn, backupActive, mirrorActive, cabActive, driveDisplay, enterDriverView, leaveDriverView, jumpToHookup, chooseDriverView, toggleDriverView, practiceAligned };
+export { goMode, enterTowMode, enterTireMode, uiHead, driveActive, swOn, backupActive, mirrorActive, cabActive, driveDisplay, enterDriverView, leaveDriverView, jumpToHookup, chooseDriverView, toggleDriverView, practiceAligned };

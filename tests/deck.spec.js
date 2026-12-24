@@ -1,0 +1,100 @@
+import { test, expect } from '@playwright/test';
+import { open as openApp, job, simSteps } from './helpers.js';
+
+// these tests check behaviour, not pictures: skip the slow software drawing
+const open = async page => { const e = await openApp(page); await page.evaluate(() => { window.__hitch.R.world.renderer.render = () => {}; }); return e; };
+
+const S = (page, f) => page.evaluate(f);
+// the tire animations play with the picture, so let them finish at speed
+const settle = page => page.evaluate(() => { const t = window.__hitch.R.world.tire; for (let i = 0; i < 400; i++) t.update(0.05); });
+const hold = async (page, sel, steps) => { const b = await page.locator(sel).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await simSteps(page, steps); await page.mouse.up(); };
+
+test('tire change from the deck: wrong order is blocked, right order finishes', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'tire');
+  await expect(page.locator('#scT')).toHaveText('Block the opposite wheel');
+  await page.click('[data-tk=lugsOff]');
+  expect(await S(page, () => window.__hitch.S.tire.lugsOff)).toBe(false);
+  expect(await S(page, () => window.__hitch.S.tire.errs.length)).toBe(1);
+  await page.click('[data-tk=chock]'); await settle(page);
+  await page.click('[data-tk=break]'); await settle(page);
+  await hold(page, '[data-tk=jack]', 60);
+  expect(await S(page, () => window.__hitch.S.tire.lift)).toBe(1);
+  for (const k of ['lugsOff', 'swap', 'lugsOn']) { await page.click(`[data-tk=${k}]`); await settle(page); }
+  await hold(page, '[data-tk=lower]', 60);
+  await S(page, () => window.__hitch.tireAct('torque', 1));                       // not the first nut in the star
+  expect(await S(page, () => window.__hitch.S.tire.torqued.length)).toBe(0);
+  for (const i of [0, 3, 1, 4, 2, 5]) { await page.evaluate(i => window.__hitch.tireAct('torque', i), i); await settle(page); }
+  await expect(page.locator('#scT')).toHaveText('Tire changed');
+  await expect(page.locator('#deckNext')).toHaveText('Again');
+  expect(errors).toEqual([]);
+});
+
+test('letting go of the jack stops it', async ({ page }) => {
+  await open(page);
+  await job(page, 'tire');
+  await page.click('[data-tk=chock]'); await settle(page);
+  await page.click('[data-tk=break]'); await settle(page);
+  await hold(page, '[data-tk=jack]', 15);
+  const a = await S(page, () => window.__hitch.S.tire.lift);
+  await simSteps(page, 20);
+  expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(1);
+  expect(await S(page, () => window.__hitch.S.tire.lift)).toBe(a);
+});
+
+test('tow: steering left in reverse sends the trailer right, as the hint says', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'tow');
+  await expect(page.locator('#scP')).toContainText('steer left to send it right');
+  const right = () => S(page, () => { const { tr } = window.__hitch.S; return tr.x - 5.5 * Math.cos(tr.ph); });
+  const x0 = await right();
+  await page.keyboard.down('ArrowDown'); await page.keyboard.down('ArrowLeft');
+  await simSteps(page, 50);
+  await page.keyboard.up('ArrowLeft'); await page.keyboard.up('ArrowDown');
+  expect(await right()).toBeLessThan(x0 - 0.3);                                   // the rig faces +y, so its right side is -x
+  expect(errors).toEqual([]);
+});
+
+test('hand signals drive the truck the same way as the keys', async ({ page }) => {
+  await open(page);
+  await job(page, 'spotter');
+  const d0 = await S(page, () => window.__hitch.offset().d);
+  await S(page, () => { window.__handOverride = true; window.__hitch.HAND.out = { signal: 'back', hands: {}, anyHand: true, armed: true }; });
+  await simSteps(page, 80);
+  const d1 = await S(page, () => window.__hitch.offset().d);
+  expect(d1).toBeLessThan(d0 - 0.5);
+  await S(page, () => { window.__hitch.HAND.out.signal = 'stop'; });
+  await simSteps(page, 60);
+  expect(Math.abs(await S(page, () => window.__hitch.S.tk.v))).toBeLessThan(0.02);
+});
+
+test('every job opens from the job bar, resets in place and returns to the yard', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'spotter');
+  for (const [m, st] of [['tire', 'tire'], ['tow', 'tow'], ['hookup', 'hookup'], ['driver', 'run'], ['spotter', 'run']]) {
+    await page.click(`#jobNav [data-job=${m}]`);
+    await expect.poll(() => S(page, () => window.__hitch.S.state)).toBe(st);
+    await page.keyboard.press('r');
+    await expect.poll(() => S(page, () => window.__hitch.S.state)).toBe(st);
+  }
+  await page.click('#toYard');
+  await expect(page.locator('#yardStart')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('sound turns on, plays each part and mutes', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'tire');
+  await S(page, () => { for (const k of ['creak', 'nut', 'tight', 'jack', 'thud', 'latch', 'pin', 'chain', 'plug', 'crank', 'clunk']) window.__hitch.sound(k); });
+  await page.keyboard.press('m');
+  expect(await S(page, () => localStorage.getItem('hitchMute'))).toBe('1');
+  expect(errors).toEqual([]);
+});
+
+test('phone: nothing runs off the side', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page);
+  await page.click('#yardStart [data-job=hookup]');
+  const over = await S(page, () => [...document.querySelectorAll('#jobNav > button, #deck .key, #scr')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1)).map(e => e.textContent));
+  expect(over).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open } from './helpers.js';
+import { open, job } from './helpers.js';
 
 // Gate for phase 2: each spotter signal reads clearly in the driver's left mirror.
 // Places the truck so the AI spotter gives each signal, glances at the left mirror and saves a shot.
@@ -13,7 +13,7 @@ const SETUPS = {
 };
 test('each spotter signal shows in the left mirror', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#driveStart');
+  await job(page, 'driver');
   await page.evaluate(() => window.__hitch.setPerspective('left'));
   for (const [sig, s] of Object.entries(SETUPS)) {
     await page.evaluate(({ dist, lat, ang }) => {

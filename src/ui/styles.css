@@ -175,7 +175,7 @@ body.driver-cab #driveFrame{display:none}
 :root{
   --panel:rgba(23,33,44,.9); --line:rgba(214,228,240,.13); --ink:#eef2f5; --mute:#9aa8b5;
   --go:#39c6a5; --steer:#7cc0ff; --slowc:#f4b63a; --stopc:#ff5446; --hivis:#ff8a2b;
-  --ui:"Barlow Semi Condensed",ui-sans-serif,system-ui,sans-serif;
+  --ui:"Saira Variable",ui-sans-serif,system-ui,sans-serif;
 }
 html,body{font-family:var(--ui);font-size:15px;letter-spacing:.005em}
 button{font-family:var(--ui);font-weight:500}

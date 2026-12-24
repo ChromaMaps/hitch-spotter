@@ -11,19 +11,20 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeTruck } from './art/truck.js';
 import { makeTrailer } from './art/trailer.js';
 import { makeWorker } from './art/worker.js';
-import { makeProps } from './art/props.js';
+import { cone, makeYard } from './yard.js';
+import { makeTireRig } from './tire3d.js';
+import { guideCamera } from './guide.js';
 import { PAL } from './art/kit.js';
 import { S } from '../sim/state.js';
-import { DRV, PASS, TK, LOOP, SOCKET } from '../sim/constants.js';
+import { DRV, PASS, STEPS, TK, LOOP, SOCKET } from '../sim/constants.js';
 import { towMetrics } from '../sim/tow.js';
-import { STAR_ORDER } from '../sim/tire.js';
+import { tireNextStep } from '../sim/tire.js';
 import { ballPos, offset, spotterPose, truckPoly, trailerBox, tk2tr } from '../sim/geometry.js';
-import { hookOn, hookGeom, lampOn } from '../sim/hookup.js';
+import { hookOn, hookGeom, lampOn, stepDone } from '../sim/hookup.js';
 import { vehicleDyn } from './models.js';
-import { V3, AF, poseM, camera3d, view3Centre } from './legacy3d.js';
+import { V3, AF, poseM, camera3d } from './legacy3d.js';
 import { HC } from './views.js';
 import { ARMS } from './arms.js';
-import { viewArea } from './top2d.js';
 import { HAND } from '../input/hands.js';
 import { headStep, HEAD } from '../input/head.js';
 import { G } from '../sim/state.js';
@@ -37,40 +38,13 @@ const canvas = document.createElement('canvas'); canvas.id = 'sw3';
 document.body.insertBefore(canvas, document.getElementById('c'));
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;   // once a frame, not once per mirror
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 const scene = new THREE.Scene();
-const SKY = new THREE.Color('#b8d6ea');
-scene.background = SKY; scene.fog = new THREE.Fog(SKY, 45, 140);
-scene.add(new THREE.HemisphereLight('#e6f2ff', '#5a6b3c', 0.9));
-{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35; }
-const sun = new THREE.DirectionalLight('#fff1dc', 2.4);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
-Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-scene.add(sun, sun.target);
+{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.2; }
+const yard = makeYard(scene);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
-
-// ---------- ground and props ----------
-function noiseTex(base, vary, n = 256, speck = 0) {
-  const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), col = new THREE.Color(base);
-  const img = g.createImageData(n, n);
-  for (let i = 0; i < n * n; i++) {
-    let f = 1 + (Math.random() - .5) * vary; if (speck && Math.random() < speck) f *= Math.random() < .5 ? .72 : 1.22;
-    img.data[i * 4] = clamp(col.r * 255 * f, 0, 255); img.data[i * 4 + 1] = clamp(col.g * 255 * f, 0, 255); img.data[i * 4 + 2] = clamp(col.b * 255 * f, 0, 255); img.data[i * 4 + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-const grassT = noiseTex('#8cb565', .16, 256, .05); grassT.repeat.set(60, 60);
-const gravelT = noiseTex('#b5ad9c', .24, 256, .12); gravelT.repeat.set(14.5 / 2, 25 / 2);
-const grass = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshLambertMaterial({ map: grassT }));
-grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
-const pad = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 25), new THREE.MeshLambertMaterial({ map: gravelT }));
-pad.rotation.x = -Math.PI / 2; pad.position.set(0, 0.012, -15.25 + 12.5); pad.receiveShadow = true; scene.add(pad);
-const lineM = new THREE.MeshLambertMaterial({ color: '#f2d45c' });
-for (const x of [-4.2, 4.2]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 8.4), lineM); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.02, 3.2); l.receiveShadow = true; scene.add(l); }
-scene.add(makeProps());
 
 // ---------- truck, trailer, people (src/render/art) ----------
 const truck = makeTruck();
@@ -81,6 +55,11 @@ const spotter = makeWorker({ hat: PAL.yellow });
 scene.add(spotter.root);
 const trailer = makeTrailer();
 scene.add(trailer.root);
+const tire = makeTireRig(scene, truck);
+// the truck's own lights, on the ground around it
+const spotOn = (x, y, z, tx, ty, tz, col, power, far, ang) => { const l = new THREE.SpotLight(col, power, far, ang, 0.7, 1.5); l.position.set(x, y, z); l.target.position.set(tx, ty, tz); truck.root.add(l, l.target); return l; };
+const headlights = [-1, 1].map(s => spotOn(4.9, 1.1, s * 0.74, 9, 0, s * 0.9, '#fff0cf', 26, 9, 0.42));
+const reverseLight = spotOn(-1.12, 1.36, 0, -4, 0.2, 0, '#f4f6ff', 14, 8, 0.95);
 const lamp = s => lampOn({ y: [s < 0 ? -1 : 1, 0] }, {});
 
 // ---------- first-person arms: one pool of capsule limbs ----------
@@ -153,82 +132,27 @@ approachRing.rotation.x = Math.PI / 2; approachRing.renderOrder = 5; scene.add(a
 
 // ---------- target parking bay + cones for Tow mode ----------
 const towBay = new THREE.Group(); towBay.visible = false; scene.add(towBay);
-const bayFillMat = new THREE.MeshBasicMaterial({ color: '#39c6a5', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+const bayFillMat = new THREE.MeshBasicMaterial({ color: '#d6f04a', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
 const bayFill = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 6.4), bayFillMat);
 bayFill.rotation.x = -Math.PI / 2; bayFill.position.y = 0.03; towBay.add(bayFill);
-const bayEdgeMat = new THREE.LineBasicMaterial({ color: '#46f5a8' });
+const bayEdgeMat = new THREE.LineBasicMaterial({ color: '#d6f04a' });
 const bayEdge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
   new THREE.Vector3(-1.6, 0.045, -3.2), new THREE.Vector3(1.6, 0.045, -3.2),
   new THREE.Vector3(1.6, 0.045, 3.2), new THREE.Vector3(-1.6, 0.045, 3.2),
 ]), bayEdgeMat);
 towBay.add(bayEdge);
-const coneMat = new THREE.MeshStandardMaterial({ color: '#ff6a1a', roughness: 0.6 });
-const coneBandMat = new THREE.MeshStandardMaterial({ color: '#f4f6f7', roughness: 0.4 });
-for (const [cx, cz] of [[-1.6, -3.2], [1.6, -3.2], [-1.6, 3.2], [1.6, 3.2]]) {
-  const cg = new THREE.Group(); cg.position.set(cx, 0, cz);
-  const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.52, 12), coneMat); body.position.y = 0.26; body.castShadow = true; cg.add(body);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.1, 12), coneBandMat); band.position.y = 0.30; cg.add(band);
-  towBay.add(cg);
-}
-const tireRig = new THREE.Group(); tireRig.visible = false; scene.add(tireRig);
-// orange wheel chock at the opposite front-right tire (x=3.70, z=+0.89)
-const chockMat = new THREE.MeshStandardMaterial({ color: '#ff6a1a', roughness: 0.72 });
-const chockG = new THREE.Group(); chockG.visible = false; tireRig.add(chockG);
-for (const dx of [-0.46, 0.46]) {
-  const c = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.26), chockMat);
-  c.position.set(3.70 + dx, 0.07, 0.89); c.castShadow = true; chockG.add(c);
-}
-// rolling red floor jack beside driver-side rear frame rail
-const jackMat = new THREE.MeshStandardMaterial({ color: '#c8352a', roughness: 0.45, metal: 0.35 });
-const steelMat = new THREE.MeshStandardMaterial({ color: '#8f9aa3', roughness: 0.35, metal: 0.75 });
-const floorJack = new THREE.Group(); floorJack.position.set(0.32, 0, -0.82); tireRig.add(floorJack);
-const jackBase = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.56), jackMat);
-jackBase.position.set(0, 0.06, -0.18); jackBase.castShadow = true; floorJack.add(jackBase);
-const jackArm = new THREE.Group(); jackArm.position.set(0, 0.10, 0.02); floorJack.add(jackArm);
-const jackBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.34), jackMat);
-jackBeam.position.set(0, 0, -0.12); jackBeam.castShadow = true; jackArm.add(jackBeam);
-const jackPad = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), steelMat);
-jackPad.position.set(0, 0.03, -0.02); jackPad.castShadow = true; jackArm.add(jackPad);
-const jackHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.92, 12), steelMat);
-jackHandle.position.set(0, 0.44, -0.42); jackHandle.rotation.x = -0.32; jackHandle.castShadow = true; floorJack.add(jackHandle);
-// 6 interactive hub lug nuts (color shows star-pattern torque progress)
-const lugGroup = new THREE.Group(); tireRig.add(lugGroup);
-const lugMeshes = [];
-const lugGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.038, 6); lugGeo.rotateX(Math.PI / 2);
-for (let i = 0; i < 6; i++) {
-  const a = i / 6 * Math.PI * 2;
-  const m = new THREE.Mesh(lugGeo, new THREE.MeshStandardMaterial({ color: '#cbd2d9', roughness: 0.3, metal: 0.8 }));
-  m.position.set(Math.cos(a) * 0.105, Math.sin(a) * 0.105, 0);
-  lugGroup.add(m); lugMeshes.push(m);
-}
-// flat tire resting on ground once swapped
-const flatTire = new THREE.Group(); flatTire.visible = false; tireRig.add(flatTire);
-const flatMesh = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.12, 12, 24), new THREE.MeshStandardMaterial({ color: '#262a2e', roughness: 0.92 }));
-flatMesh.rotation.x = Math.PI / 2; flatMesh.position.set(-0.78, 0.12, -1.65); flatMesh.castShadow = true; flatTire.add(flatMesh);
-const flatRim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.18, 16), steelMat);
-flatRim.position.set(-0.78, 0.12, -1.65); flatTire.add(flatRim);
+for (const [cx, cz] of [[-1.6, -3.2], [1.6, -3.2], [-1.6, 3.2], [1.6, 3.2]]) { const c = cone(); c.position.set(cx, 0, cz); towBay.add(c); }
 
 // ---------- pose from the sim ----------
 const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
 function poseScene(dt, kind) {
-  const tk = S.tk, tr = S.tr, g = hookGeom(), t = performance.now() / 1000, dyn = { ...vehicleDyn(), lamp: s => lamp(s) };
-  const tireOn = S.state === 'tire' && !!S.tire;
-  const liftY = tireOn ? S.tire.lift * 0.11 : 0;
-  truck.root.position.set(tk.x, hookOn() ? g.tz : liftY, tk.y); truck.root.rotation.y = -tk.th;
-  tireRig.visible = tireOn;
-  if (tireOn) {
-    chockG.visible = S.tire.chocked;
-    jackArm.position.y = 0.10 + liftY;
-    jackHandle.rotation.x = -0.32 + Math.sin(t * (S.tire.pumping ? 10 : 0)) * 0.18;
-    lugGroup.position.set(0, 0.42 + liftY, -1.045);
-    lugGroup.visible = !S.tire.lugsOff || S.tire.lugsOn;
-    const nextIdx = S.tire.lowered && !S.tire.done ? STAR_ORDER[S.tire.torqued.length] : -1;
-    lugMeshes.forEach((m, i) => {
-      const done = S.tire.torqued.includes(i);
-      m.material.color.set(done ? '#46f5a8' : i === nextIdx ? '#ff8a2b' : S.tire.broken ? '#ffd27a' : '#cbd2d9');
-    });
-    flatTire.visible = S.tire.swapped;
-  }
+  const start = kind === 'guide' && !G.started, tr = S.tr, g = hookGeom(), t = performance.now() / 1000;
+  const tk = start ? { ...parked(), v: 0, d: 0 } : S.tk, dyn = { ...vehicleDyn(), lamp: s => lamp(s) };       // the start screen shows the rig hooked up
+  const rolling = !hookOn() && S.state !== 'tire';
+  if (start) { dyn.brake = dyn.rev = false; } dyn.beacon = rolling && (t % 0.9) < 0.45;
+  truck.root.position.set(tk.x, hookOn() ? g.tz : 0, tk.y); truck.root.rotation.set(0, -tk.th, 0);
+  tire.update(dt);
+  headlights.forEach(l => { l.visible = rolling; }); reverseLight.visible = rolling && !!dyn.rev;
   truck.update(dt, { speed: tk.v, steer: tk.d, heading: tk.th, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
   driver.update(dt, 'sit', t);
   trailer.root.position.set(tr.x, 0, tr.y); trailer.root.rotation.y = -tr.ph;
@@ -244,17 +168,20 @@ function poseScene(dt, kind) {
     towBay.rotation.y = -bay.ph - Math.PI / 2;
     bayFill.scale.set(bay.w / 3.2, bay.l / 6.4, 1);
     const m = towMetrics();
-    bayFillMat.color.set(S.tow.done ? '#46f5a8' : m.inside ? '#6de0a7' : '#39c6a5');
+    bayFillMat.color.set(S.tow.done || m.inside ? '#eaff7a' : '#d6f04a');
     bayFillMat.opacity = S.tow.done ? 0.30 : m.inside ? 0.26 : 0.12;
   }
-  const sp = spotterPose();
+  let sp = spotterPose(), sig = hookOn() || S.state === 'tire' ? 'none' : start ? 'back' : spotterSignal();
+  const beside = (x, y, th) => { const c = Math.cos(tk.th), s = Math.sin(tk.th); return { x: tk.x + x * c - y * s, y: tk.y + x * s + y * c, th: tk.th + th }; };   // a place in the parked truck's frame
+  if (start) sp = beside(-1.85, -2.75, -0.35); else if (hookOn()) sp = beside(-2.6, 2.3, 0.7 - Math.PI / 2 - 0.9); else if (S.state === 'tire') sp = beside(1.7, -1.9, 2.1);
   spotter.root.position.set(sp.x, 0, sp.y); spotter.root.rotation.y = -sp.th;
-  spotter.root.visible = kind !== 'pov' && kind !== 'hookorbit' && S.state !== 'tow' && S.state !== 'tire';   // during hookup/tire/tow hide spotter
+  spotter.root.visible = kind !== 'pov' && S.state !== 'tow' && !(hookOn() && !/lights|done/.test(guideKey)) && !(S.state === 'tire' && guideKey !== 'tire:done');   // out of the way of close-ups
+  driver.root.visible = kind !== 'cab' && S.state !== 'tire';
   trailer.root.visible = S.state !== 'tire';
-  spotter.update(dt, hookOn() ? 'none' : spotterSignal(), t);
+  spotter.update(dt, sig, t);
   const b = ballPos(); P.ball.set(b[0], .57, b[1]);
   P.coup.set(tr.x, .69 - g.d, tr.y);
-  const od = offset().d, showRing = ['orbit', 'top', 'pov'].includes(kind) && od < 3.2 && !hookOn() && S.state !== 'crash';
+  const od = offset().d, showRing = ['guide', 'top', 'pov'].includes(kind) && G.started && S.state !== 'tire' && S.state !== 'tow' && od < 3.2 && !hookOn() && S.state !== 'crash';
   ring.position.copy(P.coup); ring.visible = showRing;
   approachRing.position.copy(P.coup); approachRing.visible = showRing && S.state === 'run';
   if (approachRing.visible) {
@@ -262,11 +189,30 @@ function poseScene(dt, kind) {
     const rad = 0.095 + frac * 0.72;
     approachRing.scale.setScalar(rad);
     const locked = od <= PASS;
-    approachRing.material.color.set(locked ? '#46f5a8' : '#39c6a5');
+    approachRing.material.color.set(locked ? '#eaff7a' : '#d6f04a');
     approachRing.material.opacity = locked ? 0.96 : 0.45 + (1 - frac) * 0.42;
   }
-  sun.target.position.set(tr.x, 0, tr.y); sun.position.set(tr.x - 14, 22, tr.y - 9);
+  const fx = Math.cos(tk.th), fz = Math.sin(tk.th), near = hookOn() || S.state === 'tire';
+  if (S.state === 'tire') { const far = guideKey === 'tire:chock'; yard.aim(dt, far ? 3.7 : 0.1, 0.3, far ? 0.9 : -1, 0, fx, fz, far ? -1 : 1); } else if (near) yard.aim(dt, tr.x, 0.4, tr.y, 0, fx, fz, 1, kind === 'top');
+  else yard.aim(dt, (tk.x * 1.1 + tr.x) / 2.1, 0.4, (tk.y * 1.1 + tr.y) / 2.1, start ? 0.12 : 1, 0, -1, 1, kind === 'top');
 }
+
+// where the truck ends up when it is lined up: the frame the guided camera works in
+function parked() { const t = S.tr; return S.state === 'tire' ? { x: 0, y: 0, th: 0 } : { x: t.x + TK.ball * Math.cos(t.ph), y: t.y + TK.ball * Math.sin(t.ph), th: t.ph }; }
+let guideKey = 'start';
+function pickGuide() {
+  if (!G.started) return 'start';
+  if (S.state === 'tire') return 'tire:' + (S.easy || tire.playing() || S.tire.lowered ? tire.playing() || tireNextStep()?.k || 'done' : tireNextStep() ? 'all' : 'done');
+  if (hookOn()) {
+    if (S.hook.lightT >= 0) return 'hook:lights'; if (S.state === 'hooked') return 'hook:done'; if (!S.easy) return 'hook:all';
+    const n = STEPS.find(s => s.req && !stepDone(s.k))?.k;
+    return 'hook:' + ({ seated: 'jack', weight: 'jack', latched: 'latch', pinned: 'latch', stowed: 'stow', chains: 'chains', inspected: 'inspect', cord: 'cord', lights: 'lights' }[n] || 'done');
+  }
+  return 'spot';
+}
+// the part of the screen the panels leave free
+const free = { top: 0, bottom: 0, left: 0 };
+const area = () => ({ x0: free.left, x1: innerWidth, y0: free.top, y1: innerHeight - free.bottom });
 
 // ---------- spotter signals: the player's in Spotter mode, an AI spotter in Drive mode ----------
 const AI = { sig: 'none', why: '' };
@@ -316,7 +262,7 @@ function poseBackCam(cam) {
   _ea.set(BACKCAM.pitch, Math.PI / 2, 0, 'YXZ'); cam.quaternion.copy(truck.root.quaternion).multiply(_qa.setFromEuler(_ea));
 }
 function chaseCamera() {                                                    // ahead of the truck, looking back over it at the hitch
-  const o = V3.orbit, tk = S.tk, a = -tk.th + (o.az + 2.2), el = clamp(o.el + .12, .12, 1.3), r = clamp(o.r * .9, 6, 24);
+  const o = V3.orbit, tk = S.tk, a = -tk.th + (o.az + 2.2), el = clamp(o.el + .12, .12, 1.3), r = clamp(o.r * 1.05, 6, 28);
   const c = w3(tk.x - Math.cos(tk.th) * 2.2, tk.y - Math.sin(tk.th) * 2.2, .8);
   camera.position.set(c.x + Math.cos(a) * Math.cos(el) * r, c.y + Math.sin(el) * r, c.z - Math.sin(a) * Math.cos(el) * r);
   camera.lookAt(c); camera.fov = 55; camera.near = .1;
@@ -336,7 +282,7 @@ function topCamera(dt) {
   else pts = [...truckPoly(), ...trailerBox()];
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
   const m = hookOn() ? .12 : 1.6; x0 -= m; x1 += m; y0 -= m; y1 += m;
-  const va = viewArea(), W = innerWidth, H = innerHeight, vf = 42 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * W / H);
+  const va = area(), W = innerWidth, H = innerHeight, vf = 42 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * W / H);
   const dBase = Math.max((x1 - x0) / 2 * W / Math.max(1, va.x1 - va.x0) / Math.tan(hf / 2), (y1 - y0) / 2 * H / Math.max(1, va.y1 - va.y0) / Math.tan(vf / 2) * 1.08);
   const d = hookOn() ? dBase * clamp(HC.zoom, 0.45, 2.2) : dBase;
   const k = TOP.init ? 1 - Math.exp(-dt * 2.5) : 1; TOP.init = true;
@@ -449,6 +395,7 @@ function drawGuides(g, w, h, cam, mirror, clear = true) {
       g.fillStyle = '#46f5a8'; g.fillText(lbl, cp[0], cp[1] + baseR + 34 * s);
     }
   }
+  if (!clear) return;                                                      // full screen: the deck already shows these numbers
   if (S.state === 'tow' && S.tow) {
     const gDeg = Math.round(S.tow.gamma * 180 / Math.PI);
     const col = S.tow.jackknife ? '#ff5446' : S.tow.warn ? '#f4b63a' : '#46f5a8';
@@ -473,34 +420,42 @@ function drawGuides(g, w, h, cam, mirror, clear = true) {
 
 // ---------- main render ----------
 let kind = 'top';
+// sharp on a good graphics card; steps the resolution down if frames keep taking too long
+const pace = { at: 0, sum: 0, n: 0 };
+function keepPace() {
+  const now = performance.now(), d = now - pace.at; pace.at = now; if (d > 400 || document.hidden) return;
+  pace.sum += d; if (++pace.n < 90) return;
+  const avg = pace.sum / pace.n, r = renderer.getPixelRatio(); pace.sum = pace.n = 0;
+  if (avg > 27 && r > 0.75) renderer.setPixelRatio(r > 1 ? 1 : 0.75);
+}
 function viewKind() {
-  if (S.state === 'tire') return 'tire';
+  if (S.state === 'tire' || !G.started) return 'guide';
   if (driveActive()) { const p = G.drivePerspective; return ['dash', 'left', 'right', 'rear'].includes(p) ? 'cab' : p === 'full' ? 'full' : 'chase'; }
-  if (hookOn()) return HC.angle === 'top' ? 'top' : HC.angle === 'pov' ? 'pov' : 'hookorbit';
-  return V3.mode === 'top' ? 'top' : V3.mode === 'pov' ? 'pov' : 'orbit';
+  if (hookOn()) return HC.angle === 'top' ? 'top' : HC.angle === 'pov' ? 'pov' : HC.angle === 'close' ? 'guide' : 'hookorbit';
+  return V3.mode === 'top' ? 'top' : V3.mode === 'pov' ? 'pov' : 'guide';
 }
 function render(dt) {
+  keepPace();
   const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio();
-  if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) renderer.setSize(w, h, false);
+  if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) renderer.setSize(w, h, false);
   camera.aspect = w / h;
   headStep(dt); aiSpotter();
   const k0 = viewKind(); if (k0 !== kind || hookOn() !== TOP.hook) { TOP.init = false; TOP.hook = hookOn(); } kind = k0;   // snap the top camera when the view changes
-  poseScene(dt, kind);
+  if (kind === 'guide' || hookOn()) guideKey = pickGuide();
+  poseScene(dt, kind); renderer.shadowMap.needsUpdate = true;
   const fp = [];
-  let centreX = view3Centre(), centreY = null;
-  driver.root.visible = kind !== 'cab';
+  let centreX = (free.left + w) / 2, centreY = (free.top + h - free.bottom) / 2;
   setMirrorsLive(kind === 'cab');
   if (kind === 'cab') { cabCamera(dt, G.drivePerspective); renderMirrors(); centreX = w / 2; }
   else {
     MIR.back.visible = MIR.backHud.visible = false;
-    if (kind === 'tire') {
-      const o = V3.orbit, az = o.az + 0.65, el = clamp(o.el - 0.12, 0.12, 1.35), r = clamp(o.r * 0.17, 1.55, 3.8);
-      const c = w3(0.05, -0.92, 0.44 + (S.tire ? S.tire.lift * 0.06 : 0));
-      camera.position.set(c.x + Math.cos(az) * Math.cos(el) * r, c.y + Math.sin(el) * r, c.z + Math.sin(az) * Math.cos(el) * r);
-      camera.lookAt(c); camera.fov = 48; camera.near = .06; centreX = w / 2;
+    if (kind === 'guide') {
+      const f = parked(), fw = w - free.left, fh = Math.max(200, h - free.top - free.bottom);
+      const fit = clamp(Math.max(1.3 / (fw / fh), 1) * h / fh * 0.86, 0.95, 2.6);                              // keep the subject inside the free area
+      guideCamera(camera, dt, guideKey, { x: f.x, z: f.y, th: f.th }, G.started && !hookOn() && S.state !== 'tire' ? clamp(offset().lon, 0, 12) : 0, fit);
     }
     else if (kind === 'chase') { chaseCamera(); centreX = w / 2; }
-    else if (kind === 'full') { poseBackCam(camera); camera.fov = BACKCAM.fov; camera.near = .05; centreX = w / 2; }
+    else if (kind === 'full') { poseBackCam(camera); camera.fov = BACKCAM.fov; camera.near = .05; centreY = h / 2 + 60; centreX = w / 2; }
     else if (kind === 'top') { const va = topCamera(dt); centreX = (va.x0 + va.x1) / 2; centreY = (va.y0 + va.y1) / 2; }
     else legacyCamera(dt);
   }
@@ -527,30 +482,9 @@ let showAI = true;
 function overlay(g, W, H) {
   g.clearRect(0, 0, W, H);
   if (kind === 'full') { drawGuides(g, W, H, camera, true, false); return; }   // the 3D canvas is mirrored by CSS, like a real backup camera
-  if (driveActive() && AI.sig !== 'none' && showAI) {
-    const lab = { back: 'Come back', slow: 'Slow', stop: 'Stop', left: 'Hitch left', right: 'Hitch right', fwd: 'Pull ahead' }[AI.sig];
-    const col = { stop: '#ff5446', slow: '#f4b63a', fwd: '#f4b63a', left: '#7cc0ff', right: '#7cc0ff' }[AI.sig] || '#39c6a5';
-    const bar = document.getElementById('driveBar');
-    const y0 = Math.max(62, (bar ? Math.round(bar.getBoundingClientRect().bottom) : 54) + 10);
-    g.textAlign = 'center';
-    g.font = '700 15px "Barlow Semi Condensed", system-ui, sans-serif';
-    const t = `Spotter: ${lab}`, tw = g.measureText(t).width;
-    g.font = '500 13px "Barlow Semi Condensed", system-ui, sans-serif';
-    const sw = AI.why ? g.measureText(AI.why).width : 0;
-    const pw = Math.max(tw, sw) + 32, ph = AI.why ? 50 : 30, px = W / 2 - pw / 2;
-    g.fillStyle = 'rgba(18,27,36,.9)'; g.strokeStyle = 'rgba(214,228,240,.16)'; g.lineWidth = 1;
-    g.beginPath(); g.roundRect(px, y0, pw, ph, 10); g.fill(); g.stroke();
-    g.fillStyle = col; g.fillRect(px + 12, y0, pw - 24, 2.5);
-    g.font = '700 15px "Barlow Semi Condensed", system-ui, sans-serif';
-    g.fillStyle = col; g.fillText(t, W / 2, y0 + 21);
-    if (AI.why) {
-      g.font = '500 13px "Barlow Semi Condensed", system-ui, sans-serif';
-      g.fillStyle = '#e6edf2'; g.fillText(AI.why, W / 2, y0 + 40);
-    }
-  }
-  if (['top', 'orbit', 'pov'].includes(kind) && !hookOn() && S.state !== 'crash') {
+  if (['top', 'guide', 'pov'].includes(kind) && G.started && ['run', 'parked'].includes(S.state)) {
     if (S.guide && S.state === 'run') {                                     // ball path
-      const pts = pathPoints(30, .1); g.setLineDash([8, 7]); g.strokeStyle = 'rgba(94,240,230,.9)'; g.lineWidth = 2.5; g.beginPath(); let pen = false;
+      const pts = pathPoints(30, .1); g.setLineDash([8, 7]); g.strokeStyle = 'rgba(214,240,74,.9)'; g.lineWidth = 2.5; g.beginPath(); let pen = false;
       for (const p of pts) { const q = project(camera, p[2][0], .6, p[2][1], W, H, false); if (!q) { pen = false; continue; } pen ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); pen = true; }
       g.stroke(); g.setLineDash([]);
     }
@@ -558,11 +492,10 @@ function overlay(g, W, H) {
     if (o.d > .6) { const p = project(camera, P.ball.x, P.ball.y, P.ball.z, W, H, false);
       if (p) { g.font = '700 14px system-ui'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.fillStyle = '#fff'; const t = `${o.d.toFixed(1)} m`; g.strokeText(t, p[0], p[1] - 22); g.fillText(t, p[0], p[1] - 22); } }
   }
-  if (kind === 'pov' && !hookOn()) { g.font = '600 12px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.75)'; const m = 'Spotter view · drag to look around · double-click to recentre'; g.fillText(m, view3Centre(), H - 96); }
   if (HEAD.on && kind === 'cab') {
     const ok = performance.now() - (HEAD.seen || 0) < 800;
     g.font = '600 11px system-ui'; g.textAlign = 'right'; g.fillStyle = ok ? 'rgba(110,224,167,.9)' : 'rgba(255,176,168,.9)';
-    g.fillText(ok ? '● head tracking' : '● head lost: look at the screen', W - 14, H - 54);
+    g.fillText(ok ? '● head tracking' : '● head lost: look at the screen', W - 18, free.top + 22);
   }
 }
 // screen position of a hookup hotspot (CSS pixels) for the click targets
@@ -572,4 +505,6 @@ function hotspotScreen(s) {
 }
 
 export const WORLD = { ready: true, debugCam: null, render, overlay, hotspotScreen, AI, scene, camera, renderer, truck, spotter,
-  get kind() { return kind; }, toggleAI() { showAI = !showAI; return showAI; } };
+  tire, free, get kind() { return kind; }, get guideKey() { return guideKey; }, get cue() { return showAI && S.state === 'run' ? AI : null; }, toggleAI() { showAI = !showAI; return showAI; },
+  /** world point (y up) to CSS pixels, or null when behind the camera */
+  screen: (x, y, z) => project(camera, x, y, z, innerWidth, innerHeight, false) };

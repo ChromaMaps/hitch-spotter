@@ -15,3 +15,6 @@ export const lineUp = page => page.evaluate(() => {
   const h = window.__hitch, S = h.S, t = S.tr, th = t.ph;
   S.tk = { x: t.x + h.TK.ball * Math.cos(th) + 0.01, y: t.y + h.TK.ball * Math.sin(th), th, v: 0, d: 0 };
 });
+
+// pick a job by clicking its marker in the yard, the way a person does
+export const job = (page, name) => page.locator(`#labs button.go[aria-label="${{ spotter: 'Spot the truck', driver: 'Drive it yourself', hookup: 'Hook up the trailer', tow: 'Back the trailer', tire: 'Change a tire' }[name]}"]`).dispatchEvent('click');

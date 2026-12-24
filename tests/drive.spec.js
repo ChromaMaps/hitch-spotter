@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { open, simSteps, lineUp } from './helpers.js';
+import { open, job, simSteps, lineUp } from './helpers.js';
 
 test('loads with the world renderer and no page errors', async ({ page }) => {
   const errors = await open(page);
   await expect(page.locator('body')).toHaveClass(/sw3ready/);
-  await page.click('#startKb');
+  await job(page, 'spotter');
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/top.png' });
   expect(errors).toEqual([]);
@@ -12,7 +12,7 @@ test('loads with the world renderer and no page errors', async ({ page }) => {
 
 test('spotter mode: come back moves the truck toward the trailer', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#startKb');
+  await job(page, 'spotter');
   const d0 = await page.evaluate(() => window.__hitch.offset().d);
   await page.evaluate(() => { window.__hitch.S.sig.back = true; });
   await page.keyboard.down('ArrowDown');
@@ -25,7 +25,7 @@ test('spotter mode: come back moves the truck toward the trailer', async ({ page
 
 test('drive mode: park lined up, then hookup keeps the same renderer', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#driveStart');
+  await job(page, 'driver');
   for (const m of ['dash', 'left', 'right', 'rear', 'full', 'outside']) {
     await page.evaluate(m => window.__hitch.setPerspective(m), m);
     await page.waitForTimeout(500);

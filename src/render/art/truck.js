@@ -5,7 +5,8 @@
 // (TK.ball, LOOP, SOCKET in sim/constants.js), so chains, cord and hotspots line up.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat, ownMat, PAL, rbox, tube, wheel, shadows, plate, sidePlate, circle, hex, wire } from './kit.js';
+import { mat, ownMat, PAL, rbox, tube, arc, shadows, plate, sidePlate, circle, hex, wire } from './kit.js';
+import { makeAxle, makeNutRing, makeWheel } from './shop.js';
 import { TK, LOOP, SOCKET } from '../../sim/constants.js';
 
 const WB = TK.L, R = 0.42, TRACK = 1.75; // wheelbase, tire radius, track (matches Slope Walk TRK_D)
@@ -69,13 +70,12 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   const paintMat = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.44, metalness: 0.08 });
   const glassMat = ownMat('#9cc2d6', { rough: 0.08, metal: 0.15, opacity: 0.36, side: THREE.DoubleSide });
   const W = 'P', K = '#24292d', S = '#a3abb0', I = '#3d454b', D = '#2c3237';
-  const fl = z => [[2.05, 0.09, 1.14, 0, 0.99, z, K], [2.05, 0.32, 0.09, 0, 0.82, z - 0.57, K], [2.05, 0.32, 0.09, 0, 0.82, z + 0.57, K]];
 
   // ---- hollow pickup chassis, engine bay, bed, and open cab shell ----
   g.add(paintable([
     [0.95, 0.22, 5.4, 0, 0.52, 0.05, K],
-    [1.96, 0.66, 1.60, 0, 1.00, -2.10, W],                                                                                // engine bay front body
-    [1.96, 0.66, 2.34, 0, 1.00, 1.75, W],                                                                                 // truck bed lower body
+    [1.20, 0.66, 1.50, 0, 1.00, -2.10, K], [1.90, 0.66, 0.05, 0, 1.00, -2.875, W],                                                                                // engine bay front body
+    [1.10, 0.66, 2.24, 0, 1.00, 1.75, K], [1.90, 0.66, 0.05, 0, 1.00, 2.895, W],                                                                                 // truck bed lower body
     [1.84, 0.06, 1.92, 0, 0.75, -0.36, D], [0.34, 0.14, 1.90, 0, 0.85, -0.36, '#23282d'],                                 // cab floor pan + centre tunnel
     [1.84, 0.78, 0.06, 0, 1.17, -1.30, '#23282d'],                                                                        // front firewall
     [1.84, 0.78, 0.06, 0, 1.17, 0.58, W], [1.78, 0.74, 0.03, 0, 1.17, 0.54, '#32383e'],                                   // rear cab lower bulkhead (window above stays open)
@@ -91,13 +91,12 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
       [0.03, 0.05, 0.16, sx * 0.995, 1.50, -0.74, K], [0.03, 0.05, 0.16, sx * 0.995, 1.50, 0.20, K],
       [0.02, 0.32, 0.02, sx * 0.985, 1.17, -0.39, D],
     ]),
-    ...fl(-1.85), ...fl(1.85),
     // sculpted hood, raised fender shoulders (visible from driver seat to judge width), cowl grille
     [1.90, 0.12, 1.58, 0, 1.39, -2.12, W], [1.14, 0.06, 1.34, 0, 1.47, -2.16, '#e4e6e2'],
     ...[-1, 1].map(sx => [0.16, 0.05, 1.48, sx * 0.85, 1.47, -2.12, W]), [1.86, 0.05, 0.16, 0, 1.51, -1.36, '#1c2024'],
     [1.72, 0.44, 0.08, 0, 1.06, -2.93, K], [1.5, 0.05, 0.09, 0, 0.96, -2.95, S], [1.5, 0.05, 0.09, 0, 1.08, -2.95, S], [1.5, 0.05, 0.09, 0, 1.2, -2.95, S],
     [2.08, 0.24, 0.3, 0, 0.6, -2.98, K],
-    [2.06, 0.2, 0.24, 0, 0.6, 3.04, K], [0.9, 0.06, 0.22, 0, 0.72, 3.05, S],                                               // rear bumper face at sz=3.16 -> hx=-1.31
+                                                  // rear bumper face at sz=3.16 -> hx=-1.31
     [1.92, 0.10, 1.68, 0, 2.24, -0.21, W],                                                                                // cab roof
     [1.2, 0.10, 0.26, 0, 2.34, -0.78, K],                                                                                 // roof lightbar base
     // bed, side rails, low bulkhead (clear rear-window sightline!), recessed diamond-plate toolbox, red fuel can
@@ -117,6 +116,20 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
       [0.03, 0.44, 0.03, sx * 0.87, 1.72, -0.30, '#181c20'],
     ]),
   ], paintMat));
+
+  // side panels with real wheel openings, faceted to match the truck's blocky style
+  for (const s of [-1, 1]) for (const [x0, x1, cx] of [[-1.07, 1.27, 0], [3.15, 4.75, WB]]) {
+    const a0 = Math.asin(0.25 / 0.53), cut = arc(cx, R, 0.53, Math.PI - a0, a0, 7);
+    root.add(sidePlate([[x0, 0.67], ...cut, [x1, 0.67], [x1, 1.33], [x0, 1.33]], s < 0 ? -0.98 : 0.9, s < 0 ? -0.9 : 0.98, paintMat, [], 0.004));
+    const flare = [...arc(cx, R, 0.595, Math.PI - 0.18, 0.18, 7), ...arc(cx, R, 0.528, 0.2, Math.PI - 0.2, 7)];
+    root.add(sidePlate(flare, s < 0 ? -1.045 : 0.965, s < 0 ? -0.965 : 1.045, mat(K, { rough: 0.8 }), [], 0.006));
+    const tub = [...arc(cx, R, 0.56, Math.PI - 0.3, 0.3, 12), ...arc(cx, R, 0.535, 0.3, Math.PI - 0.3, 12)];
+    root.add(sidePlate(tub, s < 0 ? -0.91 : 0.55, s < 0 ? -0.55 : 0.91, mat('#15181b', { rough: 0.95 }), [], 0));
+  }
+  // rounded step bumper with a grip pad
+  root.add(rbox(-1.31, -1.07, 0.5, 0.7, -1.03, 1.03, mat('#2a2f34', { rough: 0.5, metal: 0.3 }), 0.035, 5));
+  root.add(rbox(-1.30, -1.08, 0.695, 0.712, -0.45, 0.45, mat('#16191c', { rough: 0.95 }), 0.007, 3));
+  for (let i = 0; i < 17; i++) for (let j = 0; j < 4; j++) root.add(rbox(-1.285 + j * 0.05, -1.255 + j * 0.05, 0.71, 0.716, -0.425 + i * 0.05, -0.395 + i * 0.05, mat('#23272b', { rough: 0.9 }), 0.002, 1));
 
   // raked A-pillars + interior grab handles
   const aPillarGeo = new THREE.BoxGeometry(0.08, 0.72, 0.085);
@@ -351,10 +364,12 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   let lidA = 0;
 
   // ---- wheels (front pair steers) ----
-  const spin = [], steer = [];
+  const spin = [], steer = [], pivots = [];
+  root.add(makeAxle());
   for (const [x, front] of [[0, false], [WB, true]]) for (const s of [-1, 1]) {
     const pivot = new THREE.Group(); pivot.position.set(x, R, s * (TRACK / 2 * 1.02)); root.add(pivot);
-    const w = wheel(R, 0.29); if (s < 0) w.rotation.y = Math.PI; pivot.add(w); spin.push(w);
+    const side = new THREE.Group(); if (s < 0) side.rotation.y = Math.PI; pivot.add(side);
+    const w = makeWheel(); w.add(makeNutRing()); w.userData.left = s < 0; side.add(w); spin.push(w); pivots.push(pivot);
     if (front) steer.push(pivot);
   }
 
@@ -380,7 +395,7 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
     t += dt;
     lidA += ((socketOpen ? -1.95 : 0) - lidA) * Math.min(1, dt * 10); lid.rotation.z = lidA;
     roll += speed * dt / R;
-    for (const w of spin) w.rotation.z = -roll * (w.rotation.y ? -1 : 1);
+    for (const w of spin) w.rotation.z = -roll * (w.userData.left ? -1 : 1);
     for (const p of steer) p.rotation.y = -st;
     steerWheel.rotation.z = -st * 2.8;
     shifter.rotation.x = Math.abs(speed) < 0.04 ? -0.22 : speed < 0 ? -0.08 : 0.18;
@@ -400,5 +415,5 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
       if (!mirrors.back.visible) drawStandbyScreen({ speed });
     }
   }
-  return { root, eye, seatHip, mirrors, glass: glassMat, steerWheel, tailgate, update };
+  return { root, spin, pivots, eye, seatHip, mirrors, glass: glassMat, steerWheel, tailgate, update };
 }
