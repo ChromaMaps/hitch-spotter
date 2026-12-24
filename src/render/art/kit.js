@@ -2,6 +2,7 @@
 // Solid colours with a little roughness, rounded edges, no photo textures.
 // Every model is built in code from these helpers, in metres.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const cache = new Map();
@@ -16,7 +17,7 @@ export function mat(color, { rough = 0.62, metal = 0, emissive = null, opacity =
   return m;
 }
 /** A material of its own (for parts whose colour or glow changes at run time). */
-export const ownMat = (color, o = {}) => { const m = mat(color, o).clone(); return m; };
+export const ownMat = (color, o = {}) => { const m = mat(color, o).clone(); m.userData.live = true; return m; };
 
 export const PAL = {
   paint: '#c8402e', paintDark: '#a83526', trim: '#24282d', chrome: '#c4cad0', steel: '#59636e', steelDark: '#3d454e',
@@ -78,6 +79,47 @@ export function wheel(r = 0.4, w = 0.28, rimColor = PAL.rim) {
   }
   return g;
 }
+const packed = new Map();
+/**
+ * Join the parts that never move against each other, so the graphics card gets a few big pieces instead of hundreds of small ones.
+ * moving = the parts inside `root` that are posed on their own: each is joined within itself. Plain colours are written into the shape,
+ * so parts that differ only in colour join too. See-through parts, pictures, instanced parts and `live` materials keep their own piece.
+ */
+export function pack(root, moving = []) {
+  const stops = new Set([root, ...moving]), at = new THREE.Matrix4(), back = new THREE.Matrix4(); root.updateMatrixWorld(true);
+  for (const top of stops) {
+    const sets = new Map(), used = [];
+    const walk = o => {
+      if (o !== top && stops.has(o)) return;
+      if (o.isMesh && !o.isInstancedMesh && o.visible && !o.renderOrder && o.material.isMeshStandardMaterial && !o.material.transparent && !o.material.map) {
+        const m = o.material, plain = !m.userData.live && !m.isMeshPhysicalMaterial && m.emissive.getHex() === 0;
+        const key = [plain ? [m.roughness, m.metalness, m.side, m.flatShading].join() : m.uuid, o.castShadow, o.receiveShadow].join('|');
+        if (!sets.has(key)) sets.set(key, { plain, m, list: [] }); sets.get(key).list.push(o);
+      }
+      o.children.forEach(walk);
+    };
+    walk(top); back.copy(top.matrixWorld).invert();
+    for (const { plain, m, list } of sets.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map(o => {
+        const s = o.geometry, g = new THREE.BufferGeometry(), n = s.attributes.position.count; at.multiplyMatrices(back, o.matrixWorld);
+        g.setAttribute('position', s.attributes.position.clone()); g.setAttribute('normal', s.attributes.normal.clone()); g.applyMatrix4(at);
+        const index = s.index ? Array.from(s.index.array) : Array.from({ length: n }, (_, i) => i);
+        if (at.determinant() < 0) for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]];
+        g.setIndex(index);
+        if (plain) { const c = o.material.color, v = o.material.vertexColors && s.attributes.color, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r * (v ? v.getX(i) : 1); a[i * 3 + 1] = c.g * (v ? v.getY(i) : 1); a[i * 3 + 2] = c.b * (v ? v.getZ(i) : 1); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
+        return g;
+      });
+      let material = m;
+      if (plain) { const k = [m.roughness, m.metalness, m.side, m.flatShading].join(); if (!packed.has(k)) packed.set(k, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: m.roughness, metalness: m.metalness, side: m.side, flatShading: m.flatShading })); material = packed.get(k); }
+      const one = new THREE.Mesh(mergeGeometries(geos), material); one.castShadow = list[0].castShadow; one.receiveShadow = list[0].receiveShadow; geos.forEach(g => g.dispose());
+      used.push([one, list]);
+    }
+    for (const [one, list] of used) { for (const o of list) if (o === top || o.children.length) o.geometry = NOTHING; else o.removeFromParent(); top.add(one); }
+  }
+  return root;
+}
+const NOTHING = new THREE.BufferGeometry();
 /** Mark every mesh in a group as shadow-casting. */
 export function shadows(obj) { obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }
 /** Rounded box from point a to point b (length along a→b), w wide and h tall. */

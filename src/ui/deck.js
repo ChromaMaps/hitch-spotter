@@ -14,6 +14,7 @@ import { act, hookBack, hookGeom, hookSkip, hookOn, hotspots, stepDone } from '.
 import { STAR_ORDER, TIRE_STEPS, tireAct, tireBack, tireNextStep, tireSkip, tireStepDone } from '../sim/tire.js';
 import { TOW_CFG, towMetrics } from '../sim/tow.js';
 import { TK } from '../sim/constants.js';
+import { lugAt } from '../render/art/shop.js';
 import { G, S } from '../sim/state.js';
 import { chooseDriverView, driveActive, enterTireMode, enterTowMode, goMode } from './controls.js';
 import { $, hideToast, toast } from './dom.js';
@@ -196,6 +197,19 @@ function label(id, x, y, txt, cls, press, release) {
   text(b.lastChild, txt); attr(b, 'aria-label', id.startsWith('nut') ? `Wheel nut ${txt}` : txt);
   b.disabled = !press; b.hidden = false; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
 }
+// six nuts, always far enough apart to click. A little tight: spread them out. Side-on or hidden behind the truck: a wheel face beside it, as you see it standing at the wheel
+const NUT_GAP = 32, NUT_R = 46, nutRing = document.createElement('div'); nutRing.className = 'nutRing'; nutRing.hidden = true; $('labs').prepend(nutRing);
+function nutRoom(nuts) {
+  const on = nuts.filter(n => n[2]); if (!on.length) return null;
+  const F = R.world.free, mean = i => on.reduce((a, n) => a + n[2][i], 0) / on.length, cx = mean(0), cy = mean(1); let gap = 1e9;
+  for (const a of on) for (const b of on) if (a !== b) gap = Math.min(gap, Math.hypot(a[2][0] - b[2][0], a[2][1] - b[2][1]));
+  const hidden = R.world.camera.position.z > -0.9;                       // the camera is on the far side of the wheel
+  if (on.length === 6 && !hidden && gap >= NUT_GAP) return null;
+  if (on.length === 6 && !hidden && gap >= NUT_GAP / 1.8) { for (const n of on) n[2] = [cx + (n[2][0] - cx) * NUT_GAP / gap, cy + (n[2][1] - cy) * NUT_GAP / gap]; return null; }
+  const m = NUT_R + 34, x = Math.max(F.left + m, Math.min(innerWidth - F.right - m, cx)), y = Math.max(F.top + m, Math.min(innerHeight - F.bottom - m, cy));
+  for (const n of nuts) { const [a, b] = lugAt(+n[0].slice(3)), k = NUT_R / Math.hypot(a, b); n[2] = [x + a * k, y - b * k]; }
+  return [x, y];
+}
 function labels(m) {
   for (const b of pool.values()) b._seen = false;
   const w = R.world, W = innerWidth;
@@ -224,8 +238,10 @@ function labels(m) {
         () => { if (S.easy ? mine && !hookMoving() : !s.done || s.id === 'chain') act(D[s.id] || s.id, s.arg); });   // Normal: clicking a hooked chain takes it off again
     }
   }
-  if (m === 'tire' && (S.easy || S.tire.lowered)) for (const [id, txt, x, y, z] of w.tire.spots()) {
-    const q = w.screen(x, y, z); if (!q) continue;
+  const spots = m === 'tire' && (S.easy || S.tire.lowered) ? w.tire.spots().map(([id, txt, x, y, z]) => [id, txt, w.screen(x, y, z)]) : [], ring = nutRoom(spots.filter(s => s[0].startsWith('nut')));
+  nutRing.hidden = !ring; if (ring) nutRing.style.transform = `translate(${ring[0].toFixed(1)}px,${ring[1].toFixed(1)}px)`;
+  for (const [id, txt, q] of spots) {
+    if (!q) continue;
     if (id === 'info') { label(id, q[0], q[1], txt, 'info', null); continue; }
     if (id.startsWith('nut')) { const i = +id.slice(3), done = S.tire.torqued.includes(i) && w.tire.A.tq >= STAR_ORDER.indexOf(i) + 0.9; label(id, q[0], q[1], S.easy || done ? txt : '', `nut ${done ? 'done' : S.easy && +txt === S.tire.torqued.length + 1 ? 'cur' : ''}`, () => { if (S.easy) $('hkGo').click(); else tireAct('torque', i); }); continue; }
     label('tire' + id, q[0], q[1], txt, 'cur', () => $('hkGo').click());

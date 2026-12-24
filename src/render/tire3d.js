@@ -2,6 +2,7 @@
 // In tire mode the truck sits at the world origin facing +x, so truck frame = world frame.
 import * as THREE from 'three';
 import * as shop from './art/shop.js';
+import { pack } from './art/kit.js';
 import { TK } from '../sim/constants.js';
 import { STAR_ORDER, tireNextStep } from '../sim/tire.js';
 import { emit } from '../sim/events.js';
@@ -16,14 +17,14 @@ const OUT = qe(0, Math.PI, 0), AX = V(0, 0, 1);
 
 export function makeTireRig(scene, truck) {
   const rig = new THREE.Group(); rig.visible = false; scene.add(rig);
-  const corner = new THREE.Group(); corner.position.set(0, R, WZ); corner.rotation.y = Math.PI; corner.visible = false; truck.root.add(corner); corner.add(shop.makeHub());
-  const good = shop.makeWheel(), holder = { good: new THREE.Group(), flat: new THREE.Group() };
-  holder.good.add(good); holder.flat.add(shop.makeWheel({ flat: true })); rig.add(holder.good, holder.flat);
+  const corner = new THREE.Group(); corner.position.set(0, R, WZ); corner.rotation.y = Math.PI; corner.visible = false; truck.root.add(corner); corner.add(pack(shop.makeHub()));
+  const good = pack(shop.makeWheel()), holder = { good: new THREE.Group(), flat: new THREE.Group() };
+  holder.good.add(good); holder.flat.add(pack(shop.makeWheel({ flat: true }))); rig.add(holder.good, holder.flat);
   const nuts = Array.from({ length: 6 }, () => { const n = shop.makeNut(); rig.add(n); return n; });
-  const jack = shop.makeJack(), jackG = new THREE.Group(); jackG.add(jack.root); jackG.position.z = JZ; rig.add(jackG);
-  const blocks = [-1, 1].map(s => { const c = shop.makeChock(); c.rotation.y = s < 0 ? 0 : Math.PI; c.position.z = 0.9; rig.add(c); return c; });
-  const bag = shop.makeToolBag(); bag.position.set(-0.66, 0, -1.5); bag.rotation.y = -0.1; rig.add(bag);
-  const wrench = shop.makeWrench(); rig.add(wrench);
+  const jack = shop.makeJack(), jackG = new THREE.Group(); jackG.add(pack(jack.root, jack.moving)); jackG.position.z = JZ; rig.add(jackG);
+  const blocks = [-1, 1].map(s => { const c = pack(shop.makeChock()); c.rotation.y = s < 0 ? 0 : Math.PI; c.position.z = 0.9; rig.add(c); return c; });
+  const bag = pack(shop.makeToolBag()); bag.position.set(-0.66, 0, -1.5); bag.rotation.y = -0.1; rig.add(bag);
+  const wrench = pack(shop.makeWrench()); rig.add(wrench);
   const A = { chock: 0, jack: 0, brk: 0, off: 0, swap: 0, on: 0, tq: 0, turn: 0 };
   let owner = null, quiet = false;
   const v1 = V(0, 0, 0), v2 = V(0, 0, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();

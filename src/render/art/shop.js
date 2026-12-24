@@ -177,7 +177,7 @@ export function makeJack() {
   shadows(root);
   // h = height of the head that carries the axle; turn = handle angle (radians)
   function pose(h, turn = 0) { const up = Math.max(0, h - 0.2); outer.position.y = 0.045 + Math.min(0.12, up * 0.55); inner.position.y = h - 0.158; drive.rotation.x = turn; }
-  return { root, pose, handleEnd: [end - 0.25, 0.1] };
+  return { root, pose, moving: [outer, inner, drive], handleEnd: [end - 0.25, 0.1] };
 }
 export function makeChock() {
   const g = new THREE.Group(), M = new THREE.MeshStandardMaterial({ color: '#f07d1a', roughness: 0.74 });

@@ -47,3 +47,12 @@ test('drive mode: park lined up, then hookup keeps the same renderer', async ({ 
   await page.screenshot({ path: 'test-results/hookup-after-drive.png' });
   expect(errors).toEqual([]);
 });
+
+test('the scene is drawn in a few hundred pieces, not thousands', async ({ page }) => {
+  await open(page);
+  await job(page, 'driver');
+  for (const [m, most] of [['dash', 800], ['left', 600], ['rear', 600]]) {
+    const n = await page.evaluate(async m => { const H = window.__hitch, g = H.R.world.renderer; H.setPerspective(m); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); g.info.autoReset = false; g.info.reset(); H.R.world.render(0.02); H.R.world.render(0.02); g.info.autoReset = true; return g.info.render.calls / 2; }, m);
+    expect(n, m).toBeGreaterThan(20); expect(n, m).toBeLessThan(most);
+  }
+});

@@ -345,3 +345,15 @@ test('Normal hookup: every marker can be clicked in every view', async ({ page }
   }
   await S(page, () => { window.__hitch.S.easy = true; });
 });
+
+test('tire, Normal: every nut can be clicked in every view', async ({ page }) => {
+  await open(page);
+  await S(page, () => { window.__hitch.S.easy = false; });
+  await job(page, 'tire');
+  await S(page, () => { const H = window.__hitch; for (const k of ['chock', 'break', 'raise', 'lugsOff', 'swap', 'lugsOn', 'drop']) { H.tireAct(k); for (let i = 0; i < 400; i++) H.step(0.05); H.R.world.skipMoves(); } });
+  for (const v of ['close', 'pov', 'behind', 'low', 'high', 'other']) {
+    await page.click(`#viewRow [data-v=${v}]`);
+    const free = () => S(page, () => { const n = [...document.querySelectorAll('.lab.nut')].filter(b => !b.hidden); return n.filter(b => { const r = b.querySelector('i').getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return e?.closest('.lab') === b; }).length; });
+    await expect.poll(free, { message: v, timeout: 30_000 }).toBe(6);
+  }
+});

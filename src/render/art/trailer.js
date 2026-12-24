@@ -4,7 +4,7 @@
 // Local frame = the sim's trailer frame: origin on the ground under the coupler, +X toward the
 // truck, +Y up, +Z right. The tongue drops about the axle as the jack is cranked, as in the sim.
 import * as THREE from 'three';
-import { mat, ownMat, PAL, rbox, tube, wheel, shadows, beam, plate, sidePlate, profile, circle, hex, wire } from './kit.js';
+import { mat, ownMat, PAL, rbox, tube, wheel, pack, shadows, beam, plate, sidePlate, profile, circle, hex, wire } from './kit.js';
 import { makeArgo } from './argo.js';
 import { TR } from '../../sim/constants.js';
 
@@ -148,13 +148,14 @@ export function makeTrailer() {
 
   // ---- chains and cord: built from the sim each frame (they hang from the tongue to the truck) ----
   const link = new THREE.TorusGeometry(0.0115, 0.0042, 6, 14).scale(1.45, 1, 1), chainMat = mat('#c3c8ce', { rough: 0.35, metal: 0.7 });
-  const mats = { D: chainMat.clone(), P: chainMat.clone() };
+  const mats = { D: chainMat.clone(), P: chainMat.clone() }; mats.D.userData.live = mats.P.userData.live = true;
   const chains = { D: new THREE.InstancedMesh(link, mats.D, 90), P: new THREE.InstancedMesh(link, mats.P, 90) };
   const hooks = { D: makeHook(mats.D), P: makeHook(mats.P) };
   // while the chains are being taught, the driver's is orange and the passenger's is blue, so the crossing is easy to follow
   const PLAIN = new THREE.Color('#c3c8ce'), TINT = { D: new THREE.Color('#ff8a2b'), P: new THREE.Color('#4aa8ff') }; let tintA = 0;
   function tint(to, dt) { tintA += (to - tintA) * Math.min(1, dt * 3); for (const k in mats) { mats[k].color.lerpColors(PLAIN, TINT[k], tintA); mats[k].metalness = 0.7 - 0.45 * tintA; } }
   for (const k in chains) { chains[k].castShadow = true; root.add(chains[k], hooks[k]); }
+  pack(root, [body, latch, pin, bail, crank, stowLeg, leg, foot, plug, hooks.D, hooks.P]);
   let cord = null, cordKey = '';
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _t = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), _s = new THREE.Vector3(1, 1, 1), _r = new THREE.Quaternion().setFromAxisAngle(X, Math.PI / 2);
   // three point from a sim trailer-frame point [x, y, z], lowered by the tongue drop at its x

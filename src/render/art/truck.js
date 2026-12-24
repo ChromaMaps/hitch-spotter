@@ -5,7 +5,7 @@
 // (TK.ball, LOOP, SOCKET in sim/constants.js), so chains, cord and hotspots line up.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat, ownMat, PAL, rbox, tube, arc, shadows, plate, sidePlate, circle, hex, wire } from './kit.js';
+import { mat, ownMat, PAL, rbox, tube, arc, pack, shadows, plate, sidePlate, circle, hex, wire } from './kit.js';
 import { makeAxle, makeNutRing, makeWheel } from './shop.js';
 import { TK, LOOP, SOCKET } from '../../sim/constants.js';
 
@@ -382,6 +382,8 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   wsGlass.castShadow = false;
   sunStrip.castShadow = false;
   sideGlass.castShadow = false;
+
+  pack(root, [g, steerWheel, shifter, flag, lid, ...pivots, ...spin]);
 
   // Driver's eyes & hip in root frame (Slope Walk seat at sx=-0.45, sz=-0.22 -> hx=2.07, hz=-0.45)
   const eye = new THREE.Vector3(2.04, 1.69, -0.45);

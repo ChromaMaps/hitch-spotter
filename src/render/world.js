@@ -14,7 +14,7 @@ import { makeWorker } from './art/worker.js';
 import { cone, makeYard } from './yard.js';
 import { makeTireRig } from './tire3d.js';
 import { guideCamera, guideLeft } from './guide.js';
-import { PAL } from './art/kit.js';
+import { PAL, pack } from './art/kit.js';
 import { emit } from '../sim/events.js';
 import { S } from '../sim/state.js';
 import { DRV, PASS, STEPS, TK, LOOP, SOCKET } from '../sim/constants.js';
@@ -142,7 +142,7 @@ const bayEdge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
   new THREE.Vector3(1.6, 0.045, 3.2), new THREE.Vector3(-1.6, 0.045, 3.2),
 ]), bayEdgeMat);
 towBay.add(bayEdge);
-const bayCones = [0, 1, 2, 3].map(() => { const c = cone(), g = new THREE.Group(); c.scale.setScalar(1.25); g.add(c); g.userData.fall = 0; g.visible = false; scene.add(g); return g; }), _fall = new THREE.Vector3();
+const bayCones = [0, 1, 2, 3].map(() => { const c = pack(cone()), g = new THREE.Group(); c.scale.setScalar(1.25); g.add(c); g.userData.fall = 0; g.visible = false; scene.add(g); return g; }), _fall = new THREE.Vector3();
 
 // ---------- pose from the sim ----------
 const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
@@ -153,7 +153,7 @@ function poseScene(dt, kind) {
   if (start) { dyn.brake = dyn.rev = false; } dyn.beacon = rolling && (t % 0.9) < 0.45;
   truck.root.position.set(tk.x, hookOn() ? g.tz : 0, tk.y); truck.root.rotation.set(0, -tk.th, 0);
   tire.update(dt);
-  headlights.forEach(l => { l.visible = rolling; }); reverseLight.visible = rolling && !!dyn.rev;
+  headlights.forEach(l => { l.visible = rolling; }); const looking = kind === 'cab' && G.drivePerspective === 'rear'; reverseLight.visible = rolling && (!!dyn.rev || looking); reverseLight.intensity = looking ? 60 : 14; reverseLight.distance = looking ? 14 : 8; reverseLight.target.position.y = looking ? 1 : 0.2;   // looking back at night you put the rear lights on
   truck.update(dt, { speed: tk.v, steer: tk.d, heading: tk.th, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
   driver.update(dt, 'sit', t);
   trailer.root.position.set(tr.x, 0, tr.y); trailer.root.rotation.y = -tr.ph;
@@ -254,16 +254,16 @@ function spotterSignal() {
 // ---------- cameras ----------
 // glances in the driver's seat, yaw + to the left of straight ahead
 // a mirror glance also narrows the view, the way your eyes settle on the mirror
-const GLANCE = { both: { yaw: 0, pitch: -.13, fov: 62 }, dash: { yaw: -.42, pitch: -.2, fov: 58 }, left: { yaw: .73, pitch: .02, fov: 30 }, right: { yaw: -1.11, pitch: .01, fov: 30 }, rear: { yaw: -2.62, pitch: -.16, fov: 66 } };
-const cab = { yaw: 0, pitch: 0, lean: 0, fov: 66 };
+const GLANCE = { both: { yaw: 0, pitch: -.13, fov: 62 }, dash: { yaw: -.42, pitch: -.2, fov: 58 }, left: { yaw: .73, pitch: .02, fov: 30 }, right: { yaw: -1.11, pitch: .01, fov: 30 }, rear: { yaw: -Math.PI, pitch: -.13, fov: 58, at: [-.42, .3, .45] } };
+const cab = { yaw: 0, pitch: 0, at: [0, 0, 0], fov: 66 };                      // looking back you turn and lean in between the seats, so the rear window is clear
 const _v = new THREE.Vector3(), _qa = new THREE.Quaternion(), _ea = new THREE.Euler(0, 0, 0, 'YXZ');
 function cabCamera(dt, mode) {
   const g = GLANCE[mode] || GLANCE.dash, k = 1 - Math.exp(-dt * 7);
-  cab.yaw += (g.yaw - cab.yaw) * k; cab.pitch += (g.pitch - cab.pitch) * k; cab.lean += ((mode === 'rear' ? .26 : 0) - cab.lean) * k; cab.fov += (g.fov - cab.fov) * k;
+  cab.yaw += (g.yaw - cab.yaw) * k; cab.pitch += (g.pitch - cab.pitch) * k; for (let i = 0; i < 3; i++) cab.at[i] += ((g.at?.[i] || 0) - cab.at[i]) * k; cab.fov += (g.fov - cab.fov) * k;
   const o = V3.orbit, my = o.az + 2.2, mp = o.el - .42;                     // mouse drag in the cab looks around
   truck.root.updateMatrixWorld();
   const e = truck.eye;                                                       // truck frame: +x forward, +z right
-  _v.set(e.x + HEAD.tz, e.y + HEAD.ty + (mode === 'rear' ? .07 : 0), e.z + HEAD.tx + cab.lean); truck.root.localToWorld(_v);
+  _v.set(e.x + HEAD.tz + cab.at[0], e.y + HEAD.ty + cab.at[1], e.z + HEAD.tx + cab.at[2]); truck.root.localToWorld(_v);
   camera.position.copy(_v);
   _ea.set(cab.pitch + mp + HEAD.pitch, -Math.PI / 2 + cab.yaw - my + HEAD.yaw, HEAD.roll, 'YXZ');
   camera.quaternion.copy(truck.root.quaternion).multiply(_qa.setFromEuler(_ea));
@@ -349,7 +349,7 @@ function drawMirrorPanels(w, h) {
     }
   }
   const watch = S.easy && S.state === 'tow' && !S.tow.done ? S.tow.coach?.more : '';
-  for (const s of [-1, 1]) { const P = panels[s]; P.c.visible = P.flat.m.visible = P.wide.m.visible = on.includes(s); }
+  showGlass(on, false);
   for (const s of on) panels[s].c.material.color.set(watch === (s < 0 ? 'left' : 'right') ? '#d6f04a' : '#0c1015');
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(mirScene, mirCam); renderer.autoClear = true;
 }
@@ -361,29 +361,39 @@ function snap(lx, ly, lz, rx, ry, fov, aspect, rt) {
 }
 function renderMirrors() {
   tick++;
+  const on = sides(), back = G.drivePerspective === 'rear', one = on.length === 1, due = n => tick % n === 0;      // glass that is out of sight is not drawn, and small glass is drawn every other frame
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = false;
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = false;
-  const side = sides().length === 1, due = n => tick % n === 0;                 // turned to one mirror: the dash screen and the inside mirror are out of sight, so they refresh less often
-  if (due(side ? 8 : 2)) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
+  if (!back && due(one ? 8 : 2)) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
   // tow mirrors look along the truck flank and slightly back toward the trailer + spotter
-  if (sides().length) {
-    for (const s of sides()) {                                                 // flat glass on top, wide-angle glass below
-      const p = panels[s]; snap(2.83, 1.80, s * 1.22, -.1, Math.PI / 2 + s * .15, 31, p.flat.aspect, p.flat.rt);
-      if (!p.drawn || (tick & 1) === (s > 0 ? 1 : 0)) p.drawn = true, snap(2.83, 1.64, s * 1.22, -.24, Math.PI / 2 + s * .34, 58, p.wide.aspect, p.wide.rt);
-    }
-  } else {
-    snap(2.83, 1.78, -1.20, -.08, Math.PI / 2 - .12, 50, 2 / 3, RT.left);
-    snap(2.83, 1.78, 1.20, -.08, Math.PI / 2 + .12, 50, 2 / 3, RT.right);
+  for (const s of on) {                                                      // flat glass on top, wide-angle glass below
+    const p = panels[s]; snap(2.83, 1.80, s * 1.22, -.1, Math.PI / 2 + s * .15, 31, p.flat.aspect, p.flat.rt);
+    if (!p.drawn || (tick & 1) === (s > 0 ? 1 : 0)) p.drawn = true, snap(2.83, 1.64, s * 1.22, -.24, Math.PI / 2 + s * .34, 58, p.wide.aspect, p.wide.rt);
   }
-  if (due(side ? 6 : 1)) {
-  vCam.fov = BACKCAM.fov; vCam.aspect = 16 / 9; vCam.updateProjectionMatrix(); poseBackCam(vCam); vCam.updateMatrixWorld();
-  renderer.setRenderTarget(RT.back); renderer.render(scene, vCam);
-  drawGuides(hud, 640, 360, vCam, true); hudT.needsUpdate = true;
+  if (!on.length && !back) for (const [s, k] of [[-1, 'left'], [1, 'right']]) if (!RT[k].drawn || (tick & 1) === (s > 0 ? 1 : 0)) RT[k].drawn = true, snap(2.83, 1.78, s * 1.20, -.08, Math.PI / 2 + s * .12, 50, 2 / 3, RT[k]);
+  if (!camDrawn || due(one ? 6 : on.length ? 2 : 1)) {
+    camDrawn = true; vCam.fov = BACKCAM.fov; vCam.aspect = 16 / 9; vCam.updateProjectionMatrix(); poseBackCam(vCam); vCam.updateMatrixWorld();
+    renderer.setRenderTarget(RT.back); renderer.render(scene, vCam);
+    drawGuides(hud, 640, 360, vCam, true); hudT.needsUpdate = true;
   }
   renderer.setRenderTarget(null);
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = true;
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = true;
 }
+let camDrawn = false;
+// Look back: you cannot see the ball over the tailgate, so the rear camera picture sits under the window
+const camPart = (o, z) => { const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ toneMapped: false, ...o })); m.position.z = z; mirScene.add(m); return m; };
+const camPanel = { c: camPart({ color: '#0c1015' }, 0), pic: camPart({ map: RT.back.texture }, 1), hud: camPart({ map: hudT, transparent: true, depthTest: false }, 2) };
+let camKey = '';
+function drawCamPanel(w, h) {
+  const x0 = free.left + 12, x1 = w - free.right - 12, y = free.bottom + 14, W = Math.min((x1 - x0) * 0.62, (h - free.top - y) * 0.42 * 16 / 9), H = W * 9 / 16, x = (x0 + x1 - W) / 2, key = [w, h, x, y, W].join();
+  if (key !== camKey) {
+    camKey = key; mirKey = ''; mirCam.right = w; mirCam.top = h; mirCam.updateProjectionMatrix();
+    camPanel.c.geometry.dispose(); camPanel.c.geometry = roundRect(x - 5, y - 5, W + 10, H + 10, 14); for (const m of [camPanel.pic, camPanel.hud]) { m.geometry.dispose(); m.geometry = roundRect(x, y, W, H, 10); }
+  }
+  showGlass([], true); renderer.autoClear = false; renderer.clearDepth(); renderer.render(mirScene, mirCam); renderer.autoClear = true;
+}
+function showGlass(on, cam) { for (const s of [-1, 1]) { const P = panels[s]; P.c.visible = P.flat.m.visible = P.wide.m.visible = on.includes(s); } for (const k in camPanel) camPanel[k].visible = cam; }
 // predicted ball path (same model as the sim)
 function pathPoints(n = 40, ds = .085) {
   const t = { ...S.tk }, out = [];
@@ -533,7 +543,7 @@ function render(dt) {
   e[8] = -(centreX / w * 2 - 1); if (centreY != null) e[9] = centreY / h * 2 - 1;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   renderer.render(scene, camera);
-  if (kind === 'cab' && sides().length) drawMirrorPanels(w, h);
+  if (kind === 'cab' && sides().length) drawMirrorPanels(w, h); else if (kind === 'cab' && G.drivePerspective === 'rear') drawCamPanel(w, h);
 }
 // 2D overlay on the classic canvas (cx in CSS pixels)
 let showAI = true;

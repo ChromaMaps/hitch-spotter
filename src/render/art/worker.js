@@ -4,7 +4,7 @@
 // Body frame: +X forward, +Y up, +Z to the worker's right; root on the ground between feet.
 // Keeps the exact makeWorker({ hat, vest, seated }) API and signal poses.
 import * as THREE from 'three';
-import { mat, PAL, shadows } from './kit.js';
+import { mat, PAL, shadows, pack } from './kit.js';
 
 const LU = 0.28, LF = 0.26, LT = 0.42, LS = 0.42;
 const SH = { R: new THREE.Vector3(0, 1.44, 0.27), L: new THREE.Vector3(0, 1.44, -0.27) };
@@ -184,6 +184,8 @@ export function makeWorker({ hat = PAL.yellow, vest = PAL.vest, seated = false }
   placeLegs(seated);
   placeArm('R');
   placeArm('L');
+
+  pack(root, [upper, head, ...['R', 'L'].flatMap(s => { const A = arms[s]; return [A.up, A.fore, A.elbow, A.hand]; })]);           // the legs stay as they are placed
 
   let look = 0;
   function update(dt, sig = 'none', t = performance.now() / 1000, headYaw = 0) {

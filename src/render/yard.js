@@ -1,6 +1,6 @@
 // The night yard: a lit gravel circle with survey crosses in the dark around it, one work light that follows the job.
 import * as THREE from 'three';
-import { mat, rbox } from './art/kit.js';
+import { mat, pack, rbox } from './art/kit.js';
 import { YARD } from '../sim/constants.js';
 
 const CX = YARD.x, CZ = YARD.y, RAD = YARD.r;                    // yard centre and radius
@@ -44,9 +44,11 @@ export function makeYard(scene) {
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   const cr = new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: '#6d86a0' })); cr.position.set(CX, -0.03, CZ); scene.add(cr);
 
-  for (const [x, z, s] of [[-19.5, 9, 1.2], [-21.5, 3, 1.1], [13.8, 3.2, 1.1], [15.6, -2, 0.85], [12.2, 7, 0.9], [-22, -13, 1.2], [15, -11.5, 1], [-6.5, 12.4, 1], [6.8, 12.2, 1.15], [2.2, 13, 0.8]]) scene.add(pine(x, z, s));
-  scene.add(lightTower(8.6, 2.6, -2.1), lightTower(11.8, -11, -1.2));
-  for (const [x, z] of [[-5.4, 5.6], [-3.2, 6.2], [3.2, 6.2], [5.4, 5.6]]) { const c = cone(); c.position.set(x, 0, z); scene.add(c); }
+  const still = new THREE.Group();
+  for (const [x, z, s] of [[-19.5, 9, 1.2], [-21.5, 3, 1.1], [13.8, 3.2, 1.1], [15.6, -2, 0.85], [12.2, 7, 0.9], [-22, -13, 1.2], [15, -11.5, 1], [-6.5, 12.4, 1], [6.8, 12.2, 1.15], [2.2, 13, 0.8]]) still.add(pine(x, z, s));
+  still.add(lightTower(8.6, 2.6, -2.1), lightTower(11.8, -11, -1.2));
+  for (const [x, z] of [[-5.4, 5.6], [-3.2, 6.2], [3.2, 6.2], [5.4, 5.6]]) { const c = cone(); c.position.set(x, 0, z); still.add(c); }
+  scene.add(pack(still));
 
   const T = new THREE.Vector3(), W = new THREE.Vector3(); let wide = 0, init = false;
   /** Aim the work light at the job. spread 0 = one part up close, 1 = truck and trailer on the move. fx, fz = truck heading. */
