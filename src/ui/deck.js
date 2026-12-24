@@ -127,7 +127,7 @@ const TIRE_JOB = {
 const J = () => mode() === 'tire' ? TIRE_JOB : HOOK_JOB;
 // Easy: point the camera at the step, wait for it to get there, then play the step
 let pend = null, rewind = null;
-function play(s, j) { R.world.focus(s.k); pend = { s, j, key: j.key(), at: performance.now() }; }
+function play(s, j) { $('hkGo').disabled = true; R.world.focus(s.k); pend = { s, j, key: j.key(), at: performance.now() }; }
 function playPending() {
   if (!pend) return; if (pend.key !== pend.j.key()) { pend = null; return; }
   if (!R.world.arrived() && performance.now() - pend.at < 2500) return;
