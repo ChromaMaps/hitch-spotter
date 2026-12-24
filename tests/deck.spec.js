@@ -164,6 +164,7 @@ test('the edge of the yard stops the rig, says so, and lets it back in', async (
   expect(await S(page, () => window.__hitch.S.edge)).toBe('');
   await page.click('#jobNav [data-job=driver]');
   expect(await go('fwd')).toEqual(['ahead', 0]);
+  await expect(page.locator('#deckNext')).toHaveText('Start again');
   await page.locator('#deckNext').dispatchEvent('click');
   expect(await S(page, () => window.__hitch.S.edge)).toBe('');
 });

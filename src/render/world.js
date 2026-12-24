@@ -363,7 +363,8 @@ function renderMirrors() {
   tick++;
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = false;
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = false;
-  if (tick & 1) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
+  const side = sides().length === 1, due = n => tick % n === 0;                 // turned to one mirror: the dash screen and the inside mirror are out of sight, so they refresh less often
+  if (due(side ? 8 : 2)) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
   // tow mirrors look along the truck flank and slightly back toward the trailer + spotter
   if (sides().length) {
     for (const s of sides()) {                                                 // flat glass on top, wide-angle glass below
@@ -374,9 +375,11 @@ function renderMirrors() {
     snap(2.83, 1.78, -1.20, -.08, Math.PI / 2 - .12, 50, 2 / 3, RT.left);
     snap(2.83, 1.78, 1.20, -.08, Math.PI / 2 + .12, 50, 2 / 3, RT.right);
   }
+  if (due(side ? 6 : 1)) {
   vCam.fov = BACKCAM.fov; vCam.aspect = 16 / 9; vCam.updateProjectionMatrix(); poseBackCam(vCam); vCam.updateMatrixWorld();
   renderer.setRenderTarget(RT.back); renderer.render(scene, vCam);
   drawGuides(hud, 640, 360, vCam, true); hudT.needsUpdate = true;
+  }
   renderer.setRenderTarget(null);
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = true;
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = true;
@@ -469,12 +472,17 @@ function drawGuides(g, w, h, cam, mirror, clear = true) {
 // ---------- main render ----------
 let kind = 'top';
 // sharp on a good graphics card; steps the resolution down if frames keep taking too long
-const pace = { at: 0, sum: 0, n: 0 };
+const pace = { at: 0, sum: 0, n: 0, slow: 0 };
 function keepPace() {
-  const now = performance.now(), d = now - pace.at; pace.at = now; if (d > 400 || document.hidden) return;
-  pace.sum += d; if (++pace.n < 90) return;
-  const avg = pace.sum / pace.n, r = renderer.getPixelRatio(); pace.sum = pace.n = 0;
-  if (avg > 27 && r > 0.75) renderer.setPixelRatio(r > 1 ? 1 : 0.75);
+  const now = performance.now(), d = now - pace.at; pace.at = now; if (document.hidden) return;
+  if (d > 400) { if (++pace.slow >= 8) { pace.slow = 0; easeOff(); } return; }                    // one long gap is a pause, eight in a row is a slow machine
+  pace.slow = 0; pace.sum += d; if (++pace.n < 90) return;
+  const avg = pace.sum / pace.n; pace.sum = pace.n = 0;
+  if (avg > 27) easeOff();
+}
+function easeOff() {
+  const r = renderer.getPixelRatio(); if (r > 0.75) renderer.setPixelRatio(r > 1 ? 1 : 0.75);
+  for (const s of [-1, 1]) for (const g of [panels[s].flat, panels[s].wide]) if (g.rt.samples) { g.rt.dispose(); g.rt.samples = 0; }      // the large mirrors give up edge smoothing first
 }
 function viewKind() {
   if (S.state === 'tire' || !G.started) return 'guide';
