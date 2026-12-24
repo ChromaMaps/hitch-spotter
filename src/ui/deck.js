@@ -24,7 +24,7 @@ const attr = (el, k, v) => { v = String(v); if (el.getAttribute(k) !== v) el.set
 const mode = () => !G.started ? 'start' : S.state === 'tire' ? 'tire' : S.state === 'tow' ? 'tow' : hookOn() ? 'hookup' : driveActive() ? 'driver' : 'spotter';
 const typing = e => e.target.matches?.('input,select,textarea,[contenteditable]') || document.querySelector('.modal.open');
 // a phone on its side: the deck stands on the right instead of covering the yard
-const side = matchMedia('(max-height:520px) and (min-width:600px)'), small = () => innerWidth <= 860 || side.matches;
+const side = matchMedia('(max-height:520px) and (min-width:480px) and (orientation:landscape)'), small = () => innerWidth <= 860 || side.matches;
 
 // ---------- jobs ----------
 let camWanted = false;                                            // the webcam runs only in the job that uses it; this remembers to bring it back
@@ -192,10 +192,19 @@ function labels(m) {
   if (m === 'hookup' && S.state === 'hookup' && HC.angle) {
     const h = S.hook, D = { crank: h.pinned ? 'lift' : 'jack', stow: 'liftstow', chain: S.easy ? 'cross' : 'chain' }, K = { crank: ['seated', 'weight', 'liftTest'], loop: [], latch: ['latched'], pin: ['pinned'], stow: ['stowed'], chain: ['chains'], inspect: ['inspected'], cord: ['cord'] };
     const N = { crank: 'Jack crank', latch: 'Latch', pin: 'Latch pin', stow: 'Jack leg', chain: 'Safety chain', inspect: 'Receiver pin', cord: 'Light cord' }, SIDE = { D: 'Driver side', P: 'Passenger side' }, now = hookNow()?.k, still = !hookMoving();
+    const spots = [], F = w.free;
     if (still || !S.easy) for (const s of hotspots()) {
       if (h.lightT >= 0 || (s.id === 'crank' && h.liftTest) || (h.sel && s.id !== 'loop' && s.id !== 'chain')) continue;
-      const q = w.hotspotScreen(s), mine = K[s.id].includes(now); if (!q || (S.easy && !mine && !s.done)) continue;                 // Easy: only the part you need and the ones you have done
-      label(s.id + (s.arg || ''), q[0], q[1], s.id === 'loop' ? `${SIDE[s.arg]} loop` : S.easy || !s.arg ? N[s.id] : `${SIDE[s.arg]} chain`, `${s.done ? 'done' : ''} ${s.sel ? 'sel' : ''} ${S.easy ? mine ? 'cur' : '' : 'named'} ${s.arg === 'D' || s.id === 'latch' ? 'flip' : ''}`,
+      const q = w.hotspotScreen(s), mine = K[s.id].includes(now); if (!q || (S.easy && !mine && !s.done)) continue;
+      spots.push([s, S.easy ? q[0] : Math.max(F.left + 16, Math.min(W - F.right - 16, q[0])), S.easy ? q[1] : Math.max(F.top + 16, Math.min(innerHeight - F.bottom - 18, q[1])), mine]);
+    }
+    // Normal: every part can be clicked in every view, so markers keep clear of the panels and of each other
+    if (!S.easy) for (let k = 0; k < 12; k++) for (let i = 1; i < spots.length; i++) for (let j = 0; j < i; j++) {
+      const a = spots[i], b = spots[j], dx = a[1] - b[1] || 0.1, dy = a[2] - b[2] || 0.1, d = Math.hypot(dx, dy), need = (30 - d) / 2 / d;
+      if (d < 30) { a[1] += dx * need; a[2] += dy * need; b[1] -= dx * need; b[2] -= dy * need; }
+    }
+    for (const [s, x, y, mine] of spots) {                 // Easy: only the part you need and the ones you have done
+      label(s.id + (s.arg || ''), x, y, s.id === 'loop' ? `${SIDE[s.arg]} loop` : S.easy || !s.arg ? N[s.id] : `${SIDE[s.arg]} chain`, `${s.done ? 'done' : ''} ${s.sel ? 'sel' : ''} ${S.easy ? mine ? 'cur' : '' : 'named'} ${s.arg === 'D' || s.id === 'latch' ? 'flip' : ''}`,
         () => { if (S.easy ? mine && !hookMoving() : !s.done || s.id === 'chain') act(D[s.id] || s.id, s.arg); });   // Normal: clicking a hooked chain takes it off again
     }
   }
@@ -254,6 +263,7 @@ export function deck() {
   const m = mode(), st = m === 'start', hidden = document.body.classList.contains('clean');
   if (m !== shown) {
     if (shown) hideToast();
+    if (m === 'spotter' && camWanted && !HAND.on && !HAND.loading) { camWanted = false; camera(true); }                    // back in the job that uses it, however you got here
     shown = m; document.body.dataset.mode = m; fitK = '';
     $('yardStart').hidden = $('yardOpts').hidden = !st; $('jobNav').hidden = $('deck').hidden = st;
     $('kSig').hidden = !SIGL[m]; $('kHook').hidden = m !== 'hookup'; $('kTire').hidden = m !== 'tire';

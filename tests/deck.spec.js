@@ -165,15 +165,16 @@ test('the webcam runs only while you spot the truck', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('a phone on its side keeps most of the yard in view', async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 });
+for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`a phone on its side keeps most of the yard in view (${width})`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
   await open(page);
-  for (const b of await page.locator('#yardStart .jobs button').all()) { const r = await b.boundingBox(); expect(r.y).toBeGreaterThanOrEqual(0); expect(r.y + r.height).toBeLessThanOrEqual(390); }
+  for (const b of await page.locator('#yardStart .jobs button').all()) { const r = await b.boundingBox(); expect(r.y).toBeGreaterThanOrEqual(0); expect(r.y + r.height).toBeLessThanOrEqual(height); }
+  expect(await S(page, () => document.getElementById('yardOpts').getBoundingClientRect().right <= document.querySelector('#yardStart .jobs').getBoundingClientRect().left)).toBe(true);
   for (const m of ['spotter', 'driver', 'hookup', 'tow', 'tire']) {
     if (m === 'spotter') await page.click('#yardStart [data-job=spotter]'); else await page.click(`#jobNav [data-job=${m}]`);
     await expect.poll(() => S(page, () => document.body.dataset.mode)).toBe(m);
     const o = await S(page, () => { const d = document.getElementById('deck').getBoundingClientRect(); return { left: d.left, out: [...document.querySelectorAll('#deck button, #jobNav > button')].filter(e => e.offsetParent).filter(e => { const r = e.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < 0; }).map(e => e.textContent) }; });
-    expect(o.left).toBeGreaterThan(500); expect(o.out).toEqual([]);
+    expect(o.left).toBeGreaterThan(width * 0.5); expect(o.out).toEqual([]);
   }
 });
 
@@ -247,4 +248,31 @@ test('old warnings go when the job changes, and a parked run survives Easy/Norma
   await page.click('#jobMore'); await page.click('#jobMenu [data-tog=easy]');
   expect(await S(page, () => window.__hitch.S.state)).toBe('parked');
   await expect(page.locator('#result')).toBeVisible();
+});
+
+test('the webcam comes back when Restart returns you to spotting', async ({ page }) => {
+  await open(page);
+  await job(page, 'spotter');
+  await S(page, () => { window.__asked = 0; navigator.mediaDevices.getUserMedia = async () => { window.__asked++; throw new Error('no camera in tests'); }; window.__hitch.HAND.on = true; });
+  await lineUp(page); await simSteps(page, 100);
+  await page.click('#resHook');
+  await expect.poll(() => S(page, () => window.__hitch.HAND.on)).toBe(false);
+  await S(page, () => { window.__hitch.S.easy = false; window.__hitch.act('finish'); window.__hitch.S.easy = true; });
+  await S(page, () => { window.__hitch.restart(); });
+  await expect.poll(() => S(page, () => window.__asked)).toBe(1);
+});
+
+test('Normal hookup: every marker can be clicked in every view', async ({ page }) => {
+  await open(page);
+  await job(page, 'hookup');
+  await S(page, () => { window.__hitch.S.easy = false; });
+  const covered = () => S(page, () => [...document.querySelectorAll('#labs button:not([hidden])')].filter(b => { const r = b.querySelector('i').getBoundingClientRect(), t = document.elementFromPoint(r.x + 13, r.y + 13); return !t || !b.contains(t); }).map(b => b.getAttribute('aria-label')));
+  for (const v of ['close', 'pov', 'side', 'high', 'top']) {
+    await page.click(`#viewRow [data-v=${v}]`); await page.waitForTimeout(900);
+    await expect.poll(covered, { message: v }).toEqual([]);
+    await page.evaluate(() => window.__hitch.act('chain', 'D')); await page.waitForTimeout(900);
+    await expect.poll(covered, { message: `${v}, chain in hand` }).toEqual([]);
+    await page.evaluate(() => window.__hitch.act('chain', 'D'));
+  }
+  await S(page, () => { window.__hitch.S.easy = true; });
 });
