@@ -91,6 +91,19 @@ test('sound turns on, plays each part and mutes', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('refresh: only the loading cover shows until the yard is ready', async ({ page }) => {
+  let go; const gate = new Promise(r => { go = r; });
+  await page.route(/assets\/world-.*\.js/, async r => { await gate; await r.continue(); });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__hitch);
+  await page.waitForTimeout(600);
+  await expect(page.locator('#yardLoad')).toBeVisible();
+  expect(await S(page, () => { const r = id => document.getElementById(id).getBoundingClientRect(), c = r('yardLoad'); return { full: c.width >= innerWidth && c.height >= innerHeight, top: document.elementFromPoint(innerWidth / 2, innerHeight - 60).id, deck: r('deck').height, menu: r('jobMenu').height, nav: r('jobNav').height }; })).toEqual({ full: true, top: 'yardLoad', deck: 0, menu: 0, nav: 0 });
+  go();
+  await expect(page.locator('#yardStart')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#yardLoad')).toBeHidden();
+});
+
 test('phone: nothing runs off the side', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page);

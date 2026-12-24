@@ -60,6 +60,7 @@ function step(dt){
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(!R.world&&!document.body.classList.contains('classic')) return requestAnimationFrame(frame);   // still loading: the cover is up
   trackHands(); stepReplay();
   step(dt); audioStep(G.started); updateCam(dt);
   if(R.world){ updateArms(dt,now/1000); R.world.render(dt); screenT(); R.world.overlay(cx,W,H); }
