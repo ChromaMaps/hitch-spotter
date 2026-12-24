@@ -163,7 +163,7 @@ function poseScene(dt, kind) {
   const tg = towOn ? { ...g, d: 0.10, foot: 0.22, tz: 0 } : g;
   const was = { ...trailer.M }, snap = !hookOn() || S.hook !== hookShown; hookShown = S.hook;                 // a new hookup starts from rest, without playing the old one backwards
   trailer.update(th, tg, ends, lamp, dt, snap); trailer.tint(guideKey === 'hook:chains' && S.easy && !snap ? 1 : 0, dt);
-  if (!snap) for (const [k, at, s] of [['latch', 0.8, 'latch'], ['pin', 0.16, 'nut'], ['pin', 0.78, 'pin'], ['stow', 0.95, 'clunk'], ['chain', 0.08, 'chain'], ['chain', 0.44, 'latch'], ['chain', 0.58, 'chain'], ['chain', 0.94, 'latch'], ['cord', 0.95, 'plug']]) if ((was[k] < at) !== (trailer.M[k] < at)) emit('sound', s);
+  if (!snap) for (const [k, at, s] of [['latch', 0.8, 'latch'], ['pin', 0.16, 'nut'], ['pin', 0.78, 'pin'], ['stow', 0.95, 'clunk'], ['chainD', 0.16, 'chain'], ['chainD', 0.97, 'latch'], ['chainP', 0.16, 'chain'], ['chainP', 0.97, 'latch'], ['cord', 0.95, 'plug']]) if ((was[k] < at) !== (trailer.M[k] < at)) emit('sound', s);
   towBay.visible = towOn;
   if (towOn) {
     const bay = S.tow.bay;
@@ -207,15 +207,15 @@ function pickGuide() {
   if (!G.started) return 'start';
   if (S.state === 'tire') return 'tire:' + (S.easy || tire.playing() || S.tire.lowered ? tire.playing() || tireNextStep()?.k || 'done' : tireNextStep() ? 'all' : 'done');
   if (hookOn()) {
-    if (S.hook.lightT >= 0) return 'hook:lights'; if (S.state === 'hooked') return 'hook:done'; if (!S.easy && !trailer.playing(S.hook)) return 'hook:all';
-    const n = trailer.playing(S.hook) || (S.hook.then ? 'stowed' : STEPS.find(s => s.req && !stepDone(s.k))?.k);          // stay on a move until it has finished
-    return 'hook:' + ({ seated: 'jack', weight: 'jack', latched: 'latch', pinned: 'pin', stowed: 'stow', chains: 'chains', inspected: 'inspect', cord: 'cord', lights: 'lights' }[n] || 'done');
+    if (S.hook.lightT >= 0) return 'hook:lights'; if (S.state === 'hooked') return 'hook:done'; if (S.hook.sel) return 'hook:chains'; if (!S.easy && !trailer.playing(S.hook)) return 'hook:all';
+    const n = trailer.playing(S.hook) || (S.hook.then ? S.hook.then === 'stow' ? 'stowed' : 'liftTest' : STEPS.find(s => s.req && !stepDone(s.k))?.k);          // stay on a move until it has finished
+    return 'hook:' + ({ seated: 'jack', weight: 'jack', liftTest: 'jack', latched: 'latch', pinned: 'pin', stowed: 'stow', chains: 'chains', inspected: 'inspect', cord: 'cord', lights: 'lights' }[n] || 'done');
   }
   return 'spot';
 }
 // the part of the screen the panels leave free
-const free = { top: 0, bottom: 0, left: 0 };
-const area = () => ({ x0: free.left, x1: innerWidth, y0: free.top, y1: innerHeight - free.bottom });
+const free = { top: 0, bottom: 0, left: 0, right: 0 };
+const area = () => ({ x0: free.left, x1: innerWidth - free.right, y0: free.top, y1: innerHeight - free.bottom });
 
 // ---------- spotter signals: the player's in Spotter mode, an AI spotter in Drive mode ----------
 const AI = { sig: 'none', why: '' };
@@ -447,18 +447,18 @@ function render(dt) {
   if (kind === 'guide' || hookOn()) guideKey = pickGuide();
   poseScene(dt, kind); renderer.shadowMap.needsUpdate = true;
   const fp = [];
-  let centreX = (free.left + w) / 2, centreY = (free.top + h - free.bottom) / 2;
+  let centreX = (free.left + w - free.right) / 2, centreY = (free.top + h - free.bottom) / 2;
   setMirrorsLive(kind === 'cab');
-  if (kind === 'cab') { cabCamera(dt, G.drivePerspective); renderMirrors(); centreX = w / 2; }
+  if (kind === 'cab') { cabCamera(dt, G.drivePerspective); renderMirrors(); centreX = (w - free.right) / 2; }
   else {
     MIR.back.visible = MIR.backHud.visible = false;
     if (kind === 'guide') {
-      const f = parked(), fw = w - free.left, fh = Math.max(200, h - free.top - free.bottom);
+      const f = parked(), fw = w - free.left - free.right, fh = Math.max(200, h - free.top - free.bottom);
       const fit = clamp(Math.max(1.3 / (fw / fh), 1) * h / fh * 0.86, 0.95, 2.6);                              // keep the subject inside the free area
       guideCamera(camera, dt, guideKey, { x: f.x, z: f.y, th: f.th }, G.started && !hookOn() && S.state !== 'tire' ? clamp(offset().lon, 0, 12) : 0, fit);
     }
-    else if (kind === 'chase') { chaseCamera(); centreX = w / 2; }
-    else if (kind === 'full') { poseBackCam(camera); camera.fov = BACKCAM.fov; camera.near = .05; centreY = h / 2 + 60; centreX = w / 2; }
+    else if (kind === 'chase') { chaseCamera(); centreX = (w - free.right) / 2; }
+    else if (kind === 'full') { poseBackCam(camera); camera.fov = BACKCAM.fov; camera.near = .05; centreY = h / 2 + (free.right ? 0 : 60); centreX = (w - free.right) / 2; }
     else if (kind === 'top') { const va = topCamera(dt); centreX = (va.x0 + va.x1) / 2; centreY = (va.y0 + va.y1) / 2; }
     else legacyCamera(dt);
   }

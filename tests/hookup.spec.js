@@ -26,7 +26,8 @@ test('full hookup in order passes', async ({ page }) => {
   }
   await crank(page, 1, 160);                       // seat, transfer weight, lift the foot clear
   await act(page, 'latch'); await act(page, 'pin');
-  await crank(page, -1, 4); await crank(page, 1, 4); // lift test
+  await act(page, 'lift'); await simSteps(page, 300);
+  await act(page, 'jack'); await simSteps(page, 300);
   await act(page, 'stow');
   await act(page, 'chain', 'D'); await act(page, 'loop', 'P');
   await act(page, 'chain', 'P'); await act(page, 'loop', 'D');

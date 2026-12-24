@@ -11,11 +11,11 @@ function hud(){
   const o=offset(), tk=S.tk, c=S.cmd;
   let msg, sub;
   if(S.state==='crash'){ msg='Stop! Contact with the trailer.'; sub='Restart or try a new setup.'; }
-  else if(S.state==='parked'){ msg=S.result?.ok?'Truck in park. Ball lined up.':'Truck in park. Not lined up.'; sub=S.result?.ok?'Press Enter to start the hookup.':'Signal again to reposition.'; }
-  else if(G.keyboardLesson&&G.guideEnabled&&S.state==='run'&&o.d<=PASS){ msg='Ball lined up'; sub='Hold Space until the truck shifts into Park, then press Enter.'; }
-  else if(o.d>2.5&&S.easy){ msg='Bring the truck straight back.'; sub=HAND.on?'Easy mode: the truck is lined up. Beckon to bring it back. No keyboard needed.':'Easy mode: the truck is lined up. Hold Come back (↓).'; }
+  else if(S.state==='parked'){ msg=S.result?.ok?'Truck in park. Ball lined up.':'Truck in park. Not lined up.'; sub=S.result?.ok?'Press Start hookup, or Hook up at the top.':'Signal again to reposition.'; }
+  else if(G.keyboardLesson&&G.guideEnabled&&S.state==='run'&&o.d<=PASS){ msg='Ball lined up'; sub='Hold Stop until the truck shifts into Park.'; }
+  else if(o.d>2.5&&S.easy){ msg='Bring the truck straight back.'; sub=HAND.on?'Easy mode: the truck is lined up. Beckon to bring it back. No keyboard needed.':'Easy mode: the truck is lined up. Hold Come back.'; }
   else if(o.d>2.5){ msg='Bring the truck back.'; sub=HAND.on?'Beckon to bring the truck back. Steer with ← → early, while there is room.':'Hold Come back. Steer the ball toward the coupler early, while there is room.'; }
-  else if(o.d>.6){ msg='Slow it down and line up.'; sub=HAND.on?'Switch to SLOW: arm out, palm facing the ground.'+(S.easy?'':' Small steering corrections with ← →.'):'Hold Shift for Slow in the last metre. Small steering corrections.'; }
+  else if(o.d>.6){ msg='Slow it down and line up.'; sub=HAND.on?'Switch to SLOW: arm out, palm facing the ground.'+(S.easy?'':' Small steering corrections with ← →.'):'Hold Slow in the last metre. Small steering corrections.'; }
   else { msg='Almost there. Stop when the ball is under the socket.'; sub=HAND.on?'Signal STOP about 30 to 40 cm early (palm to the camera): the driver needs about a second. Hold it 1 s to park.':'Hold Stop for 1 s to have the driver park.'; }
   $('stLab').textContent=S.easy?'Easy: back the truck to the trailer':'Back the truck to the trailer';
   $('stMsg').textContent=msg; $('stSub').textContent=sub;

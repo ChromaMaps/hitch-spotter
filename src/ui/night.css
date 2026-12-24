@@ -57,14 +57,15 @@ body.night,body:not(.classic){font-family:"Saira Variable",system-ui,sans-serif;
 #deck .keys{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
 #deck .key{position:relative;border-radius:11px;background:linear-gradient(#34414d,#25303a);box-shadow:inset 0 1px #ffffff2e,0 4px 0 #10171d,0 6px 12px #0007;padding:12px 4px 10px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;font-weight:600;font-size:15px;line-height:1.15;font-stretch:88%;min-height:84px;color:#dbe5ec;transition:transform .06s;touch-action:none}
 #kHook{display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:2px 2px 4px}
-#hkSteps{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}
+#hkSteps{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
 #hkSteps button{min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:500;color:var(--nk-dim);border-radius:9px}
 #hkSteps i{width:100%;height:4px;border-radius:2px;background:#0c1116}#hkSteps .done{color:var(--nk-ink)}#hkSteps .done i{background:var(--nk-lime)}#hkSteps .cur{color:var(--nk-ink);font-weight:600}#hkSteps .cur i{background:var(--nk-amber)}
 #hkSteps button:disabled{opacity:1;cursor:default}#hkSteps .done:hover{background:#ffffff14}#hkFree{margin:0;padding:12px 4px;font-size:17px;color:#d3dde5}
 #kHook .row{display:flex;gap:9px}#kHook .btn{min-height:58px;padding:0 24px;border-radius:12px;background:#ffffff17;font-weight:600;font-size:17px}#kHook .btn:hover{background:#ffffff26}
 #kHook .btn.go{flex:1;background:var(--nk-lime);color:#1b2200;font-size:20px}#kHook .btn.go:hover{background:#e4fa6b}#kHook .btn:disabled{opacity:.45;cursor:default}#kHook .btn.go:disabled{background:#3a4733;color:#d6f04a;opacity:1}
 #deck .key.back{background:none;box-shadow:inset 0 0 0 1px var(--nk-line)}#deck .key.back i{visibility:hidden}#deck .key:disabled{opacity:.45;cursor:default}
-.lab.named span{opacity:1}
+.lab.named span{opacity:1}.lab.flip span{left:auto;right:19px}
+#kTire .key.cur:disabled{opacity:1}.modal .card:focus{outline:none}
 #deck .key:is(:active,.held,.on){transform:translateY(3px);box-shadow:inset 0 1px #ffffff2e,0 1px 0 #10171d}
 #deck .key i{width:9px;height:9px;border-radius:50%;background:#0c1116;box-shadow:inset 0 1px 2px #000}
 #deck .key:is(.done,.on) i{background:var(--nk-lime);box-shadow:0 0 10px var(--nk-lime)}#deck .key.done{color:#aebccb}
@@ -92,9 +93,24 @@ body.night kbd{font-family:"Saira Variable",sans-serif}
   #jobNav{top:8px;left:8px;right:8px;transform:none}#jobNav>button{flex:1 1 auto;padding:0 4px;font-size:15px;text-align:center}#jobReset{display:none}
   #viewRow{top:66px;left:8px;right:8px;transform:none;overflow-x:auto}#viewRow button{flex:1 0 auto;padding:0 10px;min-height:38px}
   #deck{bottom:8px;width:calc(100vw - 16px);padding:9px;gap:9px}#scr{padding:9px 14px;gap:10px;height:112px}#scr b{font-size:34px}#scr u{font-size:15px}#scr .n{width:92px}#scr h2{font-size:16px}#scr p{font-size:13px}
-  #deck .keys{grid-auto-flow:row;grid-template-columns:repeat(var(--c,4),minmax(0,1fr))}#kSig{--c:3}#kTire{--c:3}#hkSteps button{font-size:0;min-height:18px}#kHook .btn{min-height:50px;padding:0 14px;font-size:16px}#kHook .btn.go{font-size:17px}#deck .key{min-height:52px;font-size:14px;padding:7px 2px}#deck .key kbd{display:none}
+  #deck .keys{grid-auto-flow:row;grid-template-columns:repeat(var(--c,4),minmax(0,1fr))}#kSig{--c:3}#kTire{--c:3}#hkSteps button{font-size:0;min-height:18px}#kHook .btn{min-height:50px;padding:0 14px;font-size:16px}#kHook .btn.go{font-size:17px}#deck .key{min-height:52px;font-size:14px;padding:7px 2px}#deck .key kbd:not(.hold),#deck .key .hold span{display:none}
   #deck .key.next{grid-column:1/-1;min-height:46px}
   body.night #cam{width:150px;bottom:auto;top:112px;left:8px}body.night :is(#camSub,#camMinBtn){display:none}body.night #camTxt{font-size:14px}
 }
-@media(max-height:560px){#scr{height:84px}#scr b{font-size:36px}#deck .key{min-height:50px;padding:7px 4px}#deck .key kbd{display:none}}
+@media(max-height:560px){#scr{height:84px}#scr b{font-size:36px}#deck .key{min-height:50px;padding:7px 4px}#deck .key kbd:not(.hold),#deck .key .hold span{display:none}}
+/* a phone on its side: the deck stands on the right */
+@media(max-height:520px) and (min-width:600px){
+  #jobNav{top:8px;left:8px;right:336px;transform:none;padding:3px}#jobNav>button{flex:1 1 auto;padding:0 4px;min-height:44px;font-size:14px;text-align:center}#jobReset{display:none}#jobMenu{max-height:calc(100dvh - 76px);overflow:auto}
+  #viewRow{top:62px;left:8px;right:336px;transform:none;overflow-x:auto}#viewRow button{flex:1 0 auto;padding:0 8px;min-height:34px;font-size:14px}
+  #deck{left:auto;right:8px;top:8px;bottom:8px;transform:none;width:320px;padding:8px;gap:8px;display:flex;flex-direction:column;border-radius:16px}
+  #scr{height:auto;min-height:0;flex:1 1 auto;padding:8px 12px;gap:10px;overflow:auto}#scr .n{width:86px}#scr b{font-size:32px}#scr h2{font-size:16px}#scr p{font-size:13px}
+  #deck .keys{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}#deck .key{min-height:48px;font-size:14px;padding:6px 2px}#deck .key.next{min-height:44px}
+  #kHook{gap:6px}#hkSteps button{font-size:0;min-height:18px}#hkFree{font-size:14px;padding:2px 4px}#kHook .row{flex-wrap:wrap}#kHook .btn{min-height:46px;padding:0 14px;font-size:15px;flex:1}#kHook .btn.go{order:-1;flex:1 0 100%;font-size:17px}
+  #yardStart{left:20px;right:8px;top:14px;bottom:8px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0 20px;grid-template-rows:auto 1fr;pointer-events:none}#yardStart h1{font-size:38px;align-self:start}#yardStart p{grid-column:1;font-size:15px;margin:8px 0 0;align-self:start;max-width:130px}
+  #yardStart .jobs{display:grid;gap:8px;grid-column:2;grid-row:1/3;align-content:center;margin:0}#yardStart .jobs button{background:var(--nk-lime);color:#1b2200;font-weight:600;font-size:17px;min-height:48px;border-radius:12px}
+  #yardOpts{left:16px;bottom:12px;transform:none;padding:4px;gap:2px}#yardOpts p{display:none}#yardOpts button{padding:0 11px;font-size:15px}
+  body.night.sw3ready #result.panel{left:8px;right:336px;width:auto;transform:none;bottom:8px;max-height:calc(100dvh - 112px);padding:12px 16px}
+  body.night.sw3ready #toast.panel{left:calc((100vw - 328px)/2);bottom:12px;max-width:calc(100vw - 352px);font-size:14px}
+  body.night #cam{width:150px;left:8px;bottom:8px;top:auto}body.night :is(#camSub,#camMinBtn){display:none}
+}
 @media(prefers-reduced-motion:reduce){.lab i,#deck .key i{animation:none!important}}

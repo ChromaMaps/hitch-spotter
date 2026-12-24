@@ -55,6 +55,7 @@ function hookBack(){
   else if(h.chainD||h.chainP) h.chainD=h.chainP=null;
   else if(h.stowed){ h.stowed=false; jackTo(JACK_LOADED); }
   else if(h.pinned&&h.L>JACK_LOADED+0.004) jackTo(JACK_LOADED);
+  else if(h.liftTest) h.liftTest=false;
   else if(h.pinned) h.pinned=false;
   else if(h.latched) h.latched=false;
   else if(h.L>HK.SEAT+0.004) jackTo(HK.SEAT);
@@ -67,7 +68,7 @@ function crankStep(dt){
   const h=S.hook; if(S.state!=='hookup'||!h.crank) return;
   if(h.stowed){ h.crank=0; return mistake('crankStowed','The jack is stowed. Swing it down before cranking.'); }
   const g0=hookGeom(h); let L=h.L+h.crank*HK.RATE*dt;
-  if(h.crank<0){ if(h.latched&&h.seatedOnce&&L<HK.SEAT-HK.LIFTTEST){ L=HK.SEAT-HK.LIFTTEST; if(!h.liftTest){ h.liftTest=true; hlog('ok','Lift test passed: the latched coupler holds the ball (the truck rose 1.5 cm).'); } } }
+  if(h.crank<0){ if(h.latched&&h.seatedOnce&&L<HK.SEAT-HK.LIFTTEST){ L=HK.SEAT-HK.LIFTTEST; if(!h.liftTest){ h.liftTest=true; hlog('ok','Lift test passed: the latched coupler holds the ball (the truck rose 3 cm).'); } } }
   h.L=clamp(L,0,HK.LMAX); h.crankPh+=h.crank*dt*7;
   const g=hookGeom(h);
   if(g.seated&&!h.seatedOnce){ h.seatedOnce=true; hlog('ok','Coupler is down on the ball.'); }
@@ -80,7 +81,7 @@ function crankStep(dt){
 function act(a,arg){
   const h=S.hook, id=a==='inspect'?'inspect':a;
   if(S.hook.goal!=null&&a!=='finish'){                                          // the jack is moving by itself: wait for it, hands off
-    if(S.easy||['jack','stow','liftstow','inspect','lights'].includes(a)) return;
+    if(S.easy||['jack','lift','stow','liftstow','inspect','lights'].includes(a)) return;
     S.hook.goal=S.hook.then=null; return mistake('pinch','Pinch point: keep your hands off the coupler, chains and cord while the jack is moving.');
   }
   const visual=['latch','pin','stow','chain','loop','cord','inspect'].includes(a);
@@ -103,12 +104,18 @@ function applyHookAction(a,arg){
       if(!g.seated) return mistake('latchEarly','Latch can\'t lock: the coupler isn\'t down on the ball yet. Lower the jack first.');
       h.latched=true; return hlog('ok','Coupler latch closed.');
     case 'pin':
-      if(h.pinned){ if(h.stowed) return mistake('unpinStowed','Swing the jack down before pulling the pin.'); h.pinned=false; return hlog('info','Pin pulled.'); }
+      if(h.pinned){ if(h.stowed) return mistake('unpinStowed','Swing the jack down before pulling the pin.'); h.pinned=h.liftTest=false; return hlog('info','Pin pulled.'); }
       if(!h.latched) return mistake('pinEarly','The pin only goes in once the latch is closed.');
       h.pinned=true; return hlog('ok','Latch pinned.');
     case 'jack':                                                                  // one click: carry on to the jack's next stop
       if(h.stowed) return hlog('info','The jack is already stowed.');
       return jackTo(!g.seated?HK.SEAT:!g.weight?JACK_LOADED:JACK_CLEAR);
+    case 'lift':                                                                  // one click: jack up until the truck lifts too, then back down
+      if(h.stowed) return hlog('info','Swing the jack down before the lift test.');
+      if(!(h.latched&&h.pinned)) return mistake('liftEarly','Close and pin the latch before the lift test, or the coupler comes off the ball.');
+      h.then='liftdown'; return jackTo(HK.SEAT-HK.LIFTTEST);
+    case 'liftdown': h.then='liftdone'; return jackTo(JACK_LOADED);
+    case 'liftdone': h.liftTest=true; return hlog('ok','Lift test passed: the truck rose with the trailer, so the latch has hold of the ball.');
     case 'liftstow':                                                              // one click: foot clear of the ground, then stow
       if(!(h.latched&&h.pinned)) return mistake('stowEarly','Never stow the jack before the coupler is latched and pinned: the tongue could drop.');
       if(g.foot>=HK.STOWLIFT) return applyHookAction('stow');
@@ -151,7 +158,7 @@ function applyHookAction(a,arg){
   }
 }
 function stepDone(k,h=S.hook){ const g=hookGeom(h);
-  return k==='seated'?g.seated||h.stowed||h.latched : k==='weight'?(g.weight||h.stowed) : k==='chains'?(h.chainD==='P'&&h.chainP==='D') : !!h[k]; }
+  return k==='seated'?g.seated||h.stowed||h.latched : k==='weight'?(g.weight||h.stowed||!!h.then?.startsWith('lift')) : k==='chains'?(h.chainD==='P'&&h.chainP==='D') : !!h[k]; }
 // ---------- hotspots: clickable parts, drawn over the 2D or 3D view ----------
 function hotspots(){
   const h=S.hook, g=hookGeom(h), d=g.d, jy=0.34, L=[], tr=(x,y,z)=>{ const w=toWorld([S.tr.x,S.tr.y],S.tr.ph,x,y); return [w[0],w[1],z]; };

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open as openApp, job, simSteps } from './helpers.js';
+import { open as openApp, job, lineUp, simSteps } from './helpers.js';
 
 // these tests check behaviour, not pictures: skip the slow software drawing
 const open = async page => { const e = await openApp(page); await page.evaluate(() => { window.__hitch.R.world.renderer.render = () => {}; }); return e; };
@@ -63,12 +63,12 @@ test('hookup: one button from start to finish, then Back all the way to the star
   const errors = await open(page);
   await job(page, 'hookup');
   await expect(page.locator('#hkBack')).toBeDisabled();
-  for (let i = 0; i < 8; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await simSteps(page, 200); }
+  for (let i = 0; i < 9; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await simSteps(page, 200); }
   await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
   expect(await hook(page)).toMatchObject({ latched: true, pinned: true, stowed: true, crossed: true, inspected: true, cord: true, errs: {} });
   await page.click('#hkGo');
   await expect.poll(async () => (await hook(page)).lights, { timeout: 30_000 }).toBe(true);
-  for (let i = 0; i < 14 && await page.locator('#hkBack').isEnabled(); i++) { await page.click('#hkBack'); await simSteps(page, 200); await page.waitForTimeout(150); }
+  for (let i = 0; i < 16 && await page.locator('#hkBack').isEnabled(); i++) { await page.click('#hkBack'); await simSteps(page, 200); await page.waitForTimeout(150); }
   expect(await hook(page)).toMatchObject({ L: 0, latched: false, pinned: false, stowed: false, crossed: false, inspected: false, cord: false, lights: false, errs: {} });
   expect(errors).toEqual([]);
 });
@@ -76,7 +76,7 @@ test('hookup: one button from start to finish, then Back all the way to the star
 test('hookup: a finished step can be opened again from the progress row', async ({ page }) => {
   await open(page);
   await job(page, 'hookup');
-  for (let i = 0; i < 6; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await simSteps(page, 200); }
+  for (let i = 0; i < 7; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await simSteps(page, 200); }
   await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
   await page.locator('#hkSteps button').nth(3).click();                             // back to the pin
   await expect.poll(async () => { await simSteps(page, 200); return (await hook(page)).pinned; }, { timeout: 30_000 }).toBe(false);
@@ -151,4 +151,100 @@ test('phone: nothing runs off the side', async ({ page }) => {
   await page.click('#yardStart [data-job=hookup]');
   const over = await S(page, () => [...document.querySelectorAll('#jobNav > button, #deck .key, #scr, #hkSteps button, #hkGo, #hkBack')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1)).map(e => e.textContent));
   expect(over).toEqual([]);
+});
+
+test('the webcam runs only while you spot the truck', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'spotter');
+  await S(page, () => { const H = window.__hitch.HAND; H.on = true; H.out = { signal: 'back', hands: {}, anyHand: true, armed: true }; window.__stopped = 0; H.stream = { getTracks: () => [{ stop() { window.__stopped++; } }] }; });
+  await page.click('#jobNav [data-job=tow]');
+  await expect.poll(() => S(page, () => [window.__hitch.HAND.on, window.__stopped])).toEqual([false, 1]);
+  const x = () => S(page, () => window.__hitch.S.tk.y);
+  await S(page, () => { window.__handOverride = true; window.__hitch.HAND.out = { signal: 'back', hands: {}, anyHand: true, armed: true }; });
+  for (const m of ['tow', 'driver']) { await page.click(`#jobNav [data-job=${m}]`); const y = await x(); await simSteps(page, 40); expect(await x()).toBe(y); }
+  expect(errors).toEqual([]);
+});
+
+test('a phone on its side keeps most of the yard in view', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await open(page);
+  for (const b of await page.locator('#yardStart .jobs button').all()) { const r = await b.boundingBox(); expect(r.y).toBeGreaterThanOrEqual(0); expect(r.y + r.height).toBeLessThanOrEqual(390); }
+  for (const m of ['spotter', 'driver', 'hookup', 'tow', 'tire']) {
+    if (m === 'spotter') await page.click('#yardStart [data-job=spotter]'); else await page.click(`#jobNav [data-job=${m}]`);
+    await expect.poll(() => S(page, () => document.body.dataset.mode)).toBe(m);
+    const o = await S(page, () => { const d = document.getElementById('deck').getBoundingClientRect(); return { left: d.left, out: [...document.querySelectorAll('#deck button, #jobNav > button')].filter(e => e.offsetParent).filter(e => { const r = e.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < 0; }).map(e => e.textContent) }; });
+    expect(o.left).toBeGreaterThan(500); expect(o.out).toEqual([]);
+  }
+});
+
+test('Normal hookup: the chains can be hooked straight, and taken off again', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'hookup');
+  await S(page, () => { window.__hitch.S.easy = false; });
+  const lab = name => page.locator(`#labs button[aria-label="${name}"]:not([hidden])`);
+  const press = async name => { await expect(lab(name)).toHaveCount(1); await lab(name).dispatchEvent('click'); };
+  await press('Driver side chain'); await press('Driver side loop');
+  expect(await S(page, () => window.__hitch.S.hook.chainD)).toBe('D');
+  await press('Driver side chain');
+  expect(await S(page, () => window.__hitch.S.hook.chainD)).toBe(null);
+  await press('Driver side chain'); await press('Passenger side loop');
+  await press('Passenger side chain'); await press('Driver side loop');
+  expect((await hook(page)).crossed).toBe(true);
+  await S(page, () => { window.__hitch.S.easy = true; });
+  expect(errors).toEqual([]);
+});
+
+test('lift test: refused before the pin, then passes', async ({ page }) => {
+  await open(page);
+  await job(page, 'hookup');
+  const act = a => page.evaluate(a => window.__hitch.act(a), a), h = f => S(page, () => ({ lift: window.__hitch.S.hook.liftTest, errs: window.__hitch.S.hook.errs })).then(f);
+  await act('jack'); await simSteps(page, 300);
+  await act('lift'); expect(await h(x => x.errs.liftEarly)).toBe(1);
+  await act('latch'); await act('pin'); await act('lift'); await simSteps(page, 400);
+  expect(await h(x => x.lift)).toBe(true);
+});
+
+test('tire keys rest while a step plays, and say when to hold', async ({ page }) => {
+  await open(page);
+  await job(page, 'tire');
+  await page.click('[data-tk=chock]');
+  await expect(page.locator('[data-tk=break]')).toBeDisabled();
+  await settle(page);
+  await expect(page.locator('[data-tk=break]')).toBeEnabled();
+  await page.click('[data-tk=break]'); await settle(page);
+  await expect(page.locator('#scP')).toContainText('Hold Raise');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator('[data-tk=jack] kbd')).toBeVisible();
+});
+
+test('Help keeps the keys to itself, and Space presses a selected button', async ({ page }) => {
+  await open(page);
+  await job(page, 'spotter');
+  await page.click('#jobMore'); await page.click('#jobMenu [data-tog=help]');
+  await page.keyboard.down('ArrowDown'); await simSteps(page, 40);
+  expect(await S(page, () => window.__hitch.S.tk.v)).toBe(0);
+  await expect.poll(() => S(page, () => document.querySelector('#helpModal .card').scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.up('ArrowDown'); await page.keyboard.press('Escape');
+  await expect(page.locator('#helpModal')).toBeHidden();
+  await page.locator('#jobNav [data-job=hookup]').focus(); await page.keyboard.press('Space');
+  await expect.poll(() => S(page, () => window.__hitch.S.state)).toBe('hookup');
+  await page.click('#jobNav [data-job=spotter]');                                    // a mouse press leaves Space free for Stop
+  await expect.poll(() => S(page, () => window.__hitch.S.state)).toBe('run');
+  await page.keyboard.down('Space'); await simSteps(page, 2);
+  expect(await S(page, () => window.__hitch.S.sig.stop)).toBe(true);
+  await page.keyboard.up('Space');
+});
+
+test('old warnings go when the job changes, and a parked run survives Easy/Normal', async ({ page }) => {
+  await open(page);
+  await job(page, 'tire');
+  await page.click('[data-tk=lugsOff]');
+  await expect(page.locator('#toast')).toBeVisible();
+  await page.click('#jobNav [data-job=spotter]');
+  await expect(page.locator('#toast')).toBeHidden({ timeout: 1500 });
+  await lineUp(page); await simSteps(page, 100);
+  expect(await S(page, () => window.__hitch.S.state)).toBe('parked');
+  await page.click('#jobMore'); await page.click('#jobMenu [data-tog=easy]');
+  expect(await S(page, () => window.__hitch.S.state)).toBe('parked');
+  await expect(page.locator('#result')).toBeVisible();
 });

@@ -124,7 +124,7 @@ export function makeTrailer() {
   const foot = new THREE.Group(); root.add(foot);
   foot.add(tube([0, 0, 0], [0, 0.012, 0], 0.065, BLK, 24)); foot.add(tube([0, 0.012, 0], [0, 0.04, 0], 0.03, BLK, 16));
   // how far each move has played, 0 to 1: they follow the sim at hand speed and run backwards when a step is undone
-  const M = { latch: 0, pin: 0, stow: 0, chain: 0, cord: 0 }, SECS = { latch: 1.6, pin: 3.4, stow: 1.8, chain: 9, cord: 3.2 };
+  const M = { latch: 0, pin: 0, stow: 0, chainD: 0, chainP: 0, cord: 0 }, SECS = { latch: 1.6, pin: 3.4, stow: 1.8, chainD: 4.2, chainP: 4.2, cord: 3.2 };
   const sm = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, part = (t, a, b) => sm((t - a) / (b - a));
   const along = (path, t) => { let i = 1; while (i < path.length - 1 && t > path[i][0]) i++; const [a, p] = path[i - 1], [b, q] = path[i]; return p.clone().lerp(q, sm((t - a) / (b - a))); };
   // ---- light cord: 7-way plug, a run zip-tied along the driver rail, and a holder for the plug ----
@@ -200,7 +200,7 @@ export function makeTrailer() {
   function update(h, g, ends, lamp, dt = 0.016, snap = false) {
     const d = g.d, ang = Math.atan2(d, -AXLE);                      // tongue drop about the axle
     body.rotation.z = -ang; body.position.set(AXLE * (1 - Math.cos(ang)), AXLE * Math.sin(ang), 0);   // pivot about the axle
-    const goal = { latch: h.latched, pin: h.pinned, stow: h.stowed, chain: h.chainD === 'P' && h.chainP === 'D', cord: h.cord };
+    const goal = { latch: h.latched, pin: h.pinned, stow: h.stowed, chainD: h.chainD === 'P', chainP: h.chainP === 'D' && !(h.chainD === 'P' && M.chainD < 1), cord: h.cord };   // both at once: the driver's goes first
     for (const q in M) { const to = goal[q] ? 1 : 0; if (snap) M[q] = to; else if (M[q] !== to) M[q] = M[q] < to ? Math.min(to, M[q] + dt / SECS[q]) : Math.max(to, M[q] - dt / Math.min(2.4, SECS[q])); }
     latch.rotation.z = -0.62 * (1 - sm(M.latch));
     pin.position.copy(along(PIN_PATH, M.pin)); pin.quaternion.slerpQuaternions(PIN_Q, PIN_0, part(M.pin, 0.1, 0.4)); bail.rotation.x = -1.95 * part(M.pin, 0.14, 0.36) * (1 - part(M.pin, 0.82, 1));
@@ -215,10 +215,9 @@ export function makeTrailer() {
       foot.position.set(JX, fy, JY);
     }
     // chains: hooked to the truck loops, or draped with the hook on the storage tab
-    // driver's chain goes first (0 to 0.45), then the passenger's (0.5 to 0.95): under the coupler and up to the opposite loop
-    for (const [kk, sy, a0, a1] of [['D', -1, 0, 0.45], ['P', 1, 0.5, 0.95]]) {
+    for (const [kk, sy] of [['D', -1], ['P', 1]]) {
       const a = vd([CH_X, sy * rail.z(CH_X), rail.y(CH_X) - 0.057], d), rest = vd([-0.78, sy * (rail.z(-0.78) + 0.03), rail.y(-0.78) - 0.03], d);
-      const to = kk === 'D' ? h.chainD : h.chainP, u = (M.chain - a0) / (a1 - a0), crossing = to && to !== kk;
+      const to = kk === 'D' ? h.chainD : h.chainP, u = M['chain' + kk], crossing = to && to !== kk;
       if (!ends || (!crossing && !to && u <= 0)) { chainTo(kk, a, rest, 0.16, 0.14); continue; }
       if (to && !crossing) { chainTo(kk, a, v(ends[to]), 0.1, 0.14); continue; }                     // hooked straight: a mistake, shown as it is
       const loop = v(ends[kk === 'D' ? 'P' : 'D']), low = 0.27 - (kk === 'P' ? 0.045 : 0);
@@ -244,8 +243,8 @@ export function makeTrailer() {
   }
   /** The move still playing, as a hookup step key, or ''. */
   function playing(h) {
-    for (const [q, k, on] of [['latch', 'latched', h.latched], ['pin', 'pinned', h.pinned], ['stow', 'stowed', h.stowed], ['chain', 'chains', h.chainD === 'P' && h.chainP === 'D'], ['cord', 'cord', h.cord]]) if (M[q] !== (on ? 1 : 0)) return k;
+    for (const [q, k, on] of [['latch', 'latched', h.latched], ['pin', 'pinned', h.pinned], ['stow', 'stowed', h.stowed], ['chainD', 'chains', h.chainD === 'P'], ['chainP', 'chains', h.chainP === 'D'], ['cord', 'cord', h.cord]]) if (M[q] !== (on ? 1 : 0)) return k;
     return '';
   }
-  return { root, update, wheels, M, tint, playing, replay: q => { M[q] = 0; } };
+  return { root, update, wheels, M, tint, playing, replay: q => { for (const k of q === 'chain' ? ['chainD', 'chainP'] : [q]) M[k] = 0; } };
 }

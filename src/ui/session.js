@@ -6,14 +6,17 @@ import { G, H0, S, rnd, setSeed } from '../sim/state.js';
 import { driveDisplay, practiceAligned } from './controls.js';
 import { $, toast } from './dom.js';
 
-function newSetup(){
-  if(G.practiceOnly) setView('top',true,false);
-  G.practiceOnly=false; $('newBtn').textContent='New setup';
+/** Pick a start position without starting: the next restart uses it. */
+function rollSetup(){
   setSeed((Date.now()%2147483646)+1);
   // easy: truck parked dead straight behind the trailer, ball on the coupler line. Only distance changes.
   S.setup = S.easy ? { trX:0, trPh:-Math.PI/2, tkX:0, tkDist:7+rnd()*3, tkTh:-Math.PI/2 }
                    : { trX:(rnd()-.5)*2.4, trPh:-Math.PI/2+(rnd()-.5)*16*D2R, tkX:(rnd()-.5)*2.4, tkDist:7+rnd()*3, tkTh:-Math.PI/2+(rnd()-.5)*14*D2R };
-  restart();
+}
+function newSetup(){
+  if(G.practiceOnly) setView('top',true,false);
+  G.practiceOnly=false; $('newBtn').textContent='New setup';
+  rollSetup(); restart();
 }
 function restart(){
   G.overshoot=0; G.driveReview='';
@@ -32,7 +35,7 @@ function restart(){
 function setEasy(v,quiet){ S.easy=!!v; try{ localStorage.setItem('hitchEasy',S.easy?'1':'0'); }catch(e){}
   $('easyBtn').classList.toggle('on',S.easy); $('easyBtn').setAttribute('aria-pressed',String(S.easy));
   document.querySelectorAll('#start input[name=mode]').forEach(r=>r.checked=(r.value==='easy')===S.easy);
-  newSetup(); if(!quiet) toast(S.easy?'<b>Easy mode</b>: truck starts lined up straight. Just bring it back and stop.':'<b>Normal mode</b>: random offset and angle. Steer with ← →.',2600); }
+  newSetup(); if(!quiet) toast(S.easy?'<b>Easy mode</b>: truck starts lined up straight. Just bring it back and stop.':'<b>Normal mode</b>: random offset and angle. Steer as it comes back.',2600); }
 function unpark(){ if(S.state!=='parked') return; S.state='run'; S.result=null; S.stopHeld=0; S.lockHeld=0; $('result').style.display='none'; S.attempt++; }
 
-export { newSetup, restart, setEasy, unpark };
+export { newSetup, rollSetup, restart, setEasy, unpark };

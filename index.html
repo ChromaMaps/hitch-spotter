@@ -255,7 +255,7 @@
     <p id="hkFree">Click the parts on the trailer, in the order you would do them.</p>
     <div class="row"><button type="button" id="hkBack" class="btn">Back</button><button type="button" id="hkGo" class="btn go"></button><button type="button" id="hkAlt" class="btn"></button></div>
   </div>
-  <div class="keys" id="kTire" hidden><button type="button" class="key back" id="tkBack"><i></i><span>Back</span><kbd>Undo</kbd></button><button type="button" class="key" data-tk="chock"><i></i><span>Block</span><kbd>1</kbd></button><button type="button" class="key" data-tk="break"><i></i><span>Loosen</span><kbd>2</kbd></button><button type="button" class="key" data-tk="jack"><i></i><span>Raise</span><kbd>Hold 3</kbd></button><button type="button" class="key" data-tk="lugsOff"><i></i><span>Nuts off</span><kbd>4</kbd></button><button type="button" class="key" data-tk="swap"><i></i><span>Swap</span><kbd>5</kbd></button><button type="button" class="key" data-tk="lugsOn"><i></i><span>Nuts on</span><kbd>6</kbd></button><button type="button" class="key" data-tk="lower"><i></i><span>Lower</span><kbd>Hold 7</kbd></button><button type="button" class="key" data-tk="torque"><i></i><span>Tighten</span><kbd>8</kbd></button></div>
+  <div class="keys" id="kTire" hidden><button type="button" class="key back" id="tkBack"><i></i><span>Back</span><kbd>Undo</kbd></button><button type="button" class="key" data-tk="chock"><i></i><span>Block</span><kbd>1</kbd></button><button type="button" class="key" data-tk="break"><i></i><span>Loosen</span><kbd>2</kbd></button><button type="button" class="key" data-tk="jack"><i></i><span>Raise</span><kbd class="hold">Hold <span>3</span></kbd></button><button type="button" class="key" data-tk="lugsOff"><i></i><span>Nuts off</span><kbd>4</kbd></button><button type="button" class="key" data-tk="swap"><i></i><span>Swap</span><kbd>5</kbd></button><button type="button" class="key" data-tk="lugsOn"><i></i><span>Nuts on</span><kbd>6</kbd></button><button type="button" class="key" data-tk="lower"><i></i><span>Lower</span><kbd class="hold">Hold <span>7</span></kbd></button><button type="button" class="key" data-tk="torque"><i></i><span>Tighten</span><kbd>8</kbd></button></div>
   <button type="button" id="deckNext" class="key next" hidden></button>
 </section>
 
@@ -268,7 +268,7 @@
   <div class="btns"><button id="resHook" class="primary" style="display:none">Start hookup ▶</button><button id="resCont">Signal again (reposition)</button><button id="resSame">Restart</button><button id="resNew">New setup</button></div>
 </div>
 
-<div class="modal" id="helpModal"><div class="card panel">
+<div class="modal" id="helpModal" role="dialog" aria-label="How it works"><div class="card panel" tabindex="-1">
   <h2>How it works</h2>
   <p>The screen on the left of the deck says what to do. Lime means done. You can also click the round markers on the parts.</p>
   <p><b>Easy</b> shows the next step and starts the truck lined up. <b>Normal</b> gives a random start, hides the steps and lets you get the order wrong. Mistakes are listed at the end.</p>
@@ -285,7 +285,7 @@
   <h3>Drive it yourself</h3>
   <p>A spotter signals you from the driver's side, in your left mirror. <kbd>Q</kbd> left mirror, <kbd>C</kbd> dash and rear camera, <kbd>E</kbd> right mirror, <kbd>X</kbd> look back. <kbd>T</kbd> turns on webcam head tracking and <kbd>Z</kbd> recentres it.</p>
   <h3>Hook up the trailer</h3>
-  <p>Each click plays one step, so you can watch how it is done. <b>Back</b> undoes the last step, and clicking a finished step takes you back to it. <b>Watch again</b> replays the last move. In Normal, click the parts yourself. Keep your hands off the coupler, chains and cord while the jack is moving: that is a pinch point.</p>
+  <p>Each click plays one step, so you can watch how it is done. <b>Back</b> undoes the last step, and clicking a finished step takes you back to it. <b>Watch again</b> replays the last move. In Normal, click the parts yourself: pick up a chain, then pick its loop. Keep your hands off the coupler, chains and cord while the jack is moving: that is a pinch point.</p>
   <h3>Back the trailer</h3>
   <p>In reverse the trailer goes the opposite way to the wheel. Small turns, early. Pull ahead whenever the angle gets sharp.</p>
   <h3>Change a tire</h3>

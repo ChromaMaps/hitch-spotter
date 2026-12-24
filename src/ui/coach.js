@@ -17,6 +17,7 @@ function lessonCue(h,g,next){
     case 'weight': return cue('Transfer the tongue weight','Keep holding J','Contact is not enough. Keep cranking until the truck supports the tongue.','hkDown');
     case 'latched': return cue('Close the coupler latch','Release J, then press L','The latch closes around the ball.','hkLatch');
     case 'pinned': return cue('Secure the latch','Press P','The pin keeps the latch from opening.','hkPin');
+    case 'liftTest': return cue('Test the latch','Hold K, then hold J','Jack up a little: the truck should lift with the trailer. Then lower it again.',null);
     case 'stowed': return g.foot<HK.STOWLIFT
       ?cue('Raise the jack foot','Hold J','Retract the foot until there is enough clearance to stow the jack.','hkDown')
       :cue('Stow the jack','Release J, then press T','The foot is clear. Retract the jack straight up inside the tube for travel clearance.','hkStow');
@@ -90,7 +91,7 @@ function hookHud(){
   if(S.state==='hookup'){ $('stLab').textContent='Phase 4 · Hook up the trailer';
     $('stMsg').textContent=S.easy?(next?next.t+'.':'All steps done. Do your walk-around: press Done.'):'Hook up the trailer, in the right order.';
     $('stSub').textContent=h.sel?'Now click a loop on the truck (or press 1 = driver side, 2 = passenger side).':
-      (S.easy&&next?{seated:'Hold the jack crank: hold J, or press and hold the J hotspot.',weight:'Keep holding the crank until the truck squats and takes the load.',latched:'Click the latch (L).',pinned:'Click the pin (P).',stowed:'Keep cranking until the foot is well off the ground, then stow the jack (T).',chains:'Pick up a chain and hook it to the loop on the OPPOSITE side (1, 2).',inspected:'Check the receiver pin (I).',cord:'Plug in the cord (C).',lights:'Ask the driver for a light check (B).'}[next.k]:'Click the parts, or use the buttons and keys shown on them.'); }
+      (S.easy&&next?{seated:'Hold the jack crank: hold J, or press and hold the J hotspot.',weight:'Keep holding the crank until the truck squats and takes the load.',latched:'Click the latch (L).',pinned:'Click the pin (P).',liftTest:'Hold K to jack up a little, then hold J to lower it again.',stowed:'Keep cranking until the foot is well off the ground, then stow the jack (T).',chains:'Pick up a chain and hook it to the loop on the OPPOSITE side (1, 2).',inspected:'Check the receiver pin (I).',cord:'Plug in the cord (C).',lights:'Ask the driver for a light check (B).'}[next.k]:'Click the parts, or use the buttons and keys shown on them.'); }
   else { $('stLab').textContent='Phase 4 · Done'; $('stMsg').textContent='Hookup finished.'; $('stSub').textContent='See the result card. Redo hookup or start a new setup.'; }
   updateHookGuide(h,g,next);
 }

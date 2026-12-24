@@ -4,7 +4,8 @@ import { R } from '../render/bridge.js';
 import { V3 } from '../render/legacy3d.js';
 import { HC, setHookAngle, setView } from '../render/views.js';
 import { HAND, startCamera, stopCamera } from '../input/hands.js';
-import { HEAD } from '../input/head.js';
+import { HEAD, headStop } from '../input/head.js';
+import { letGo } from '../input/keys.js';
 import { initAudio, isMuted, setMuted } from '../audio.js';
 import { HK } from '../sim/constants.js';
 import { offset } from '../sim/geometry.js';
@@ -14,29 +15,31 @@ import { towMetrics } from '../sim/tow.js';
 import { TK } from '../sim/constants.js';
 import { G, S } from '../sim/state.js';
 import { chooseDriverView, driveActive, enterTireMode, enterTowMode, goMode } from './controls.js';
-import { $, toast } from './dom.js';
-import { newSetup, restart, setEasy } from './session.js';
+import { $, hideToast, toast } from './dom.js';
+import { newSetup, restart, rollSetup, setEasy } from './session.js';
 
 const all = q => [...document.querySelectorAll(q)];
 const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const attr = (el, k, v) => { v = String(v); if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
 const mode = () => !G.started ? 'start' : S.state === 'tire' ? 'tire' : S.state === 'tow' ? 'tow' : hookOn() ? 'hookup' : driveActive() ? 'driver' : 'spotter';
 const typing = e => e.target.matches?.('input,select,textarea,[contenteditable]') || document.querySelector('.modal.open');
+// a phone on its side: the deck stands on the right instead of covering the yard
+const side = matchMedia('(max-height:520px) and (min-width:600px)'), small = () => innerWidth <= 860 || side.matches;
 
 // ---------- jobs ----------
-let camWanted = false;
+let camWanted = false;                                            // the webcam runs only in the job that uses it; this remembers to bring it back
 async function job(m) {
   if (HAND.loading) return;
   initAudio(); closeMenu(); goMode(m);
   if (m === 'spotter' && camWanted && !HAND.on) { camWanted = false; await camera(true); }
 }
-all('[data-job]').forEach(b => b.addEventListener('click', () => { job(b.dataset.job); b.blur(); }));
-$('toYard').addEventListener('click', e => { $('driveExit').click(); $('result').style.display = 'none'; e.currentTarget.blur(); });
+all('[data-job]').forEach(b => b.addEventListener('click', () => { job(b.dataset.job); }));
+$('toYard').addEventListener('click', e => { $('driveExit').click(); $('result').style.display = 'none'; });
 function reset() {
-  const m = mode(); if (m === 'start') return;
+  const m = mode(); if (m === 'start') return; hideToast();
   if (m === 'tire') enterTireMode(); else if (m === 'tow') enterTowMode(S.tow.scenario); else if (m === 'hookup') { S.state = 'run'; goMode('hookup'); } else restart();
 }
-$('jobReset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
+$('jobReset').addEventListener('click', e => { reset(); });
 
 // ---------- options ----------
 async function camera(on) {
@@ -44,8 +47,8 @@ async function camera(on) {
   const ok = await startCamera();
   if (ok) toast('Hand up, palm toward you, still until the ring is green. Then beckon.', 3800);
 }
-function difficulty(easy) {                                       // in the middle of a hookup, a tow or a tire change, keep the job going
-  if (['tire', 'tow', 'hookup', 'hooked'].includes(S.state)) { S.easy = easy; try { localStorage.setItem('hitchEasy', easy ? '1' : '0'); } catch { /* private window */ } }
+function difficulty(easy) {                                       // keep the job going; the next start position follows the new choice
+  if (['tire', 'tow', 'hookup', 'hooked', 'parked', 'crash'].includes(S.state)) { S.easy = easy; try { localStorage.setItem('hitchEasy', easy ? '1' : '0'); } catch { /* private window */ } rollSetup(); }
   else setEasy(easy, true);
   G.guideEnabled = easy;
 }
@@ -57,9 +60,9 @@ const TOG = {
   path: { on: () => S.guide, do: () => { S.guide = !S.guide; }, show: () => mode() === 'spotter' },
   sound: { on: () => !isMuted(), do: () => { initAudio(); setMuted(!isMuted()); } },
   new: { do: () => newSetup(), show: () => mode() === 'spotter' || mode() === 'driver' },
-  reset: { do: () => reset(), show: () => innerWidth <= 860 },
+  reset: { do: () => reset(), show: small },
   full: { do: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.() },
-  help: { do: () => $('helpModal').classList.add('open') },
+  help: { do: () => { letGo(); tireStop(); $('helpModal').classList.add('open'); $('helpModal').querySelector('.card').focus(); } },
 };
 let cueOn = true;
 all('[data-tog]').forEach(b => b.addEventListener('click', () => { const t = TOG[b.dataset.tog]; t.do(); if (!t.on) closeMenu(); }));
@@ -80,13 +83,15 @@ function pickView(v) {
   if (v.startsWith('s:')) enterTowMode(v.slice(2)); else if (m === 'spotter') setView(v, true); else if (m === 'hookup') setHookAngle(v); else chooseDriverView(v);
 }
 const viewNow = m => m === 'spotter' ? V3.on ? V3.mode : 'top' : m === 'hookup' ? HC.angle : G.drivePerspective;
-$('viewRow').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { pickView(b.dataset.v); b.blur(); } });
+$('viewRow').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { pickView(b.dataset.v); } });
 
 // ---------- deck keys ----------
 const hold = (b, start, stop) => {
   let on = false; const end = () => { if (on) { on = false; stop(); } };
   b.addEventListener('pointerdown', e => { if (e.button) return; initAudio(); on = true; b.setPointerCapture?.(e.pointerId); start(); });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, end);
+  b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { initAudio(); on = true; start(); } } });
+  b.addEventListener('keyup', end); b.addEventListener('blur', end);
   b.addEventListener('contextmenu', e => e.preventDefault());
 };
 // each hookup step: one click plays it
@@ -95,39 +100,40 @@ const HOOK = [
   { k: 'weight', name: 'Weight', title: 'Let the truck take the weight', why: 'Keep going a little. The back of the truck settles as the load moves off the jack.', btn: 'Put the weight on', act: 'jack' },
   { k: 'latched', name: 'Latch', title: 'Close the latch', why: 'The latch grips under the ball. It only closes when the coupler is fully down.', btn: 'Close the latch', act: 'latch', move: 'latch' },
   { k: 'pinned', name: 'Pin', title: 'Slide the pin through', why: 'It goes in from the side, then its wire swings over. Now the latch cannot bounce open.', btn: 'Slide the pin in', act: 'pin', move: 'pin' },
+  { k: 'liftTest', name: 'Lift test', title: 'Test the latch', why: 'Jack up a little. If the back of the truck lifts too, the latch has hold of the ball.', btn: 'Do the lift test', act: 'lift' },
   { k: 'stowed', name: 'Jack up', title: 'Lift and stow the jack', why: 'Lift the foot well clear of the ground, then stow it so it cannot drag.', btn: 'Stow the jack', act: 'liftstow' },
   { k: 'chains', name: 'Chains', title: 'Cross the safety chains', why: 'Each chain goes under the coupler to the opposite side, so they make an X.', btn: 'Show me how', act: 'cross', move: 'chain' },
   { k: 'inspected', name: 'Receiver', title: 'Check the receiver pin', why: 'This is the pin that holds the ball mount in the truck. Look for the pin and its clip.', btn: 'Pin and clip are in', act: 'inspect' },
   { k: 'cord', name: 'Cord', title: 'Plug in the light cord', why: 'Run it above the chains so it cannot drag or get pinched.', btn: 'Plug it in', act: 'cord', move: 'cord' },
   { k: 'lights', name: 'Lights', title: 'Check the lights', why: 'The driver works the brakes, then left, then right. You watch from behind.', btn: 'Start the light check', act: 'lights' },
 ];
-const chainCaption = t => t < 0.45 ? ['Orange: driver side chain', 'Down, under the coupler, and up to the loop on the passenger side.'] : t < 0.95 ? ['Blue: passenger side chain', 'The same move the other way: under the coupler to the loop on the driver side.'] : ['That is the X', 'If the coupler ever comes off the ball, the crossed chains catch the tongue.'];
+const chainCaption = ({ chainD, chainP }) => chainD < 1 ? ['Orange: driver side chain', 'Down, under the coupler, and up to the loop on the passenger side.'] : chainP < 0.93 ? ['Blue: passenger side chain', 'The same move the other way: under the coupler to the loop on the driver side.'] : ['That is the X', 'If the coupler ever comes off the ball, the crossed chains catch the tongue.'];
 const hookMoving = () => S.state === 'hookup' && (S.hook.goal != null || S.hook.lightTimer !== null) ? 'jack' : R.world?.trailer.playing(S.hook) || '';
-const hookNow = () => { const p = R.world.trailer.playing(S.hook); return HOOK.find(s => s.k === p) || (S.hook.then ? HOOK[4] : HOOK.find(s => !stepDone(s.k))); };   // the step on show: the one playing, or the next
+const hookNow = () => { const p = R.world.trailer.playing(S.hook); return HOOK.find(s => s.k === p) || (S.hook.then ? HOOK.find(s => s.k === (S.hook.then === 'stow' ? 'stowed' : 'liftTest')) : HOOK.find(s => !stepDone(s.k))); };   // the step on show: the one playing, or the next
 let rewind = null;
 function goBack() { if (S.state === 'hooked') $('result').style.display = 'none'; hookBack(); }
 const steps = $('hkSteps'); steps.innerHTML = HOOK.map(s => `<button type="button" data-step="${s.k}"><i></i>${s.name}</button>`).join('');
-steps.addEventListener('click', e => { const b = e.target.closest('button'); if (b && stepDone(b.dataset.step)) { initAudio(); $('result').style.display = 'none'; rewind = b.dataset.step; } b?.blur(); });
-$('hkBack').addEventListener('click', e => { initAudio(); goBack(); e.currentTarget.blur(); });
+steps.addEventListener('click', e => { const b = e.target.closest('button'); if (b && stepDone(b.dataset.step)) { initAudio(); $('result').style.display = 'none'; rewind = b.dataset.step; } });
+$('hkBack').addEventListener('click', e => { initAudio(); goBack(); });
 $('hkGo').addEventListener('click', e => {
-  initAudio(); e.currentTarget.blur(); rewind = null; if (hookMoving()) return;
+  initAudio(); rewind = null; if (hookMoving()) return;
   if (S.state === 'hooked') { S.state = 'run'; return goMode('hookup'); }
   const s = S.easy && HOOK.find(q => !stepDone(q.k)); act(s ? s.act : 'finish');
 });
 const lastMove = () => { const i = HOOK.findIndex(s => !stepDone(s.k)); return HOOK[(i < 0 ? HOOK.length : i) - 1]?.move; };   // the finished step just before this one, if it can be replayed
-$('hkAlt').addEventListener('click', e => { initAudio(); e.currentTarget.blur(); if (hookMoving()) return; if (!S.easy) act('lights'); else if (lastMove()) R.world.trailer.replay(lastMove()); });
+$('hkAlt').addEventListener('click', e => { initAudio(); if (hookMoving()) return; if (!S.easy) act('lights'); else if (lastMove()) R.world.trailer.replay(lastMove()); });
 function hookDeck() {
-  const moving = hookMoving(), now = hookNow(), done = S.state === 'hooked', all9 = HOOK.every(s => stepDone(s.k));
+  const moving = hookMoving(), now = hookNow(), done = S.state === 'hooked', allDone = HOOK.every(s => stepDone(s.k));
   if (rewind && S.hook.goal == null) { if (stepDone(rewind)) goBack(); else rewind = null; }
   steps.hidden = !S.easy; $('hkFree').hidden = S.easy;
   for (const b of steps.children) { const k = b.dataset.step, cur = !done && now?.k === k; led(b, stepDone(k) && !cur, cur); b.disabled = !stepDone(k); }
   const go = $('hkGo'), alt = $('hkAlt'), showing = moving && (now?.k === 'chains' ? 'Watch…' : 'Working…');
-  text(go, done ? 'Start again' : showing || (S.easy && !all9 ? now.btn : 'Finish')); go.disabled = !!moving && !done;
-  $('hkBack').disabled = done ? false : S.hook.goal != null || !(S.hook.L > 0.001 || S.hook.inspected);
+  text(go, done ? 'Start again' : showing || (S.easy && !allDone ? now.btn : 'Finish')); go.disabled = !!moving && !done;
+  $('hkBack').disabled = done ? false : S.hook.goal != null || !(S.hook.L > 0.001 || ['inspected', 'sel', 'chainD', 'chainP', 'cord'].some(k => S.hook[k]));
   alt.hidden = done || !!moving || (S.easy ? !lastMove() : false); text(alt, S.easy ? 'Watch again' : 'Ask for a light check');
 }
 const busy = () => !!R.world?.tire.playing();
-$('tkBack').addEventListener('click', e => { initAudio(); if (!busy()) tireBack(); e.currentTarget.blur(); });
+$('tkBack').addEventListener('click', e => { initAudio(); if (!busy()) tireBack(); });
 function tireDo(k) {                                              // press; jack and lower keep going until release
   const T = S.tire; if (!T || T.done || busy()) return;
   if (k !== 'torque' && tireStepDone(k)) return;
@@ -139,7 +145,7 @@ all('[data-tk]').forEach(b => {
   if (k === 'jack' || k === 'lower') hold(b, () => tireDo(k), tireStop); else b.addEventListener('click', () => { initAudio(); tireDo(k); });
 });
 addEventListener('blur', tireStop);
-let next = null; $('deckNext').addEventListener('click', e => { next?.(); e.currentTarget.blur(); });
+let next = null; $('deckNext').addEventListener('click', e => { next?.(); });
 
 let keyHeld = '';
 addEventListener('keydown', e => {
@@ -169,6 +175,7 @@ function label(id, x, y, txt, cls, press, release) {
     b.addEventListener('click', () => { initAudio(); if (!b._rel) b._go?.(); });
   }
   b._go = press; b._rel = release; b._seen = true;
+  if (!/go|nut/.test(cls) && x > innerWidth - R.world.free.right - 40 - txt.length * 8) cls += ' flip';                // no room on the right: the text goes on the left
   cls = 'lab ' + cls; if (b.className !== cls) b.className = cls;
   text(b.lastChild, txt); attr(b, 'aria-label', id.startsWith('nut') ? `Wheel nut ${txt}` : txt);
   b.disabled = !press; b.hidden = false; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
@@ -176,19 +183,20 @@ function label(id, x, y, txt, cls, press, release) {
 function labels(m) {
   for (const b of pool.values()) b._seen = false;
   const w = R.world, W = innerWidth;
-  if (m === 'start' && W > 860) {
+  if (m === 'start' && !small()) {
     const t = S.tr, c = Math.cos(t.ph), s = Math.sin(t.ph), ox = t.x + TK.ball * c, oz = t.y + TK.ball * s;                 // the parked truck's frame, as drawn on the start screen
     for (const [k, txt, x, y, z] of [['spotter', 'Spot the truck', -1.85, 2.0, -2.75], ['driver', 'Drive it yourself', 2.1, 2.5, -0.5], ['hookup', 'Hook up the trailer', -1.97, 1.05, 0.34], ['tow', 'Back the trailer', -5.6, 1.35, 0], ['tire', 'Change a tire', TK.L, 0.95, -1.05]]) {
       const q = w.screen(ox + x * c - z * s, y, oz + x * s + z * c); if (q) label('go' + k, Math.max(100, Math.min(W - 100, q[0])), q[1], txt, 'go', () => job(k));
     }
   }
   if (m === 'hookup' && S.state === 'hookup' && HC.angle) {
-    const D = { crank: 'jack', stow: 'liftstow', chain: 'cross' }, K = { crank: ['seated', 'weight'], latch: ['latched'], pin: ['pinned'], stow: ['stowed'], chain: ['chains'], inspect: ['inspected'], cord: ['cord'] };
-    const N = { crank: 'Jack crank', latch: 'Latch', pin: 'Latch pin', stow: 'Jack leg', chain: 'Safety chain', inspect: 'Receiver pin', cord: 'Light cord' }, now = hookNow()?.k, still = !hookMoving();
+    const h = S.hook, D = { crank: h.pinned ? 'lift' : 'jack', stow: 'liftstow', chain: S.easy ? 'cross' : 'chain' }, K = { crank: ['seated', 'weight', 'liftTest'], loop: [], latch: ['latched'], pin: ['pinned'], stow: ['stowed'], chain: ['chains'], inspect: ['inspected'], cord: ['cord'] };
+    const N = { crank: 'Jack crank', latch: 'Latch', pin: 'Latch pin', stow: 'Jack leg', chain: 'Safety chain', inspect: 'Receiver pin', cord: 'Light cord' }, SIDE = { D: 'Driver side', P: 'Passenger side' }, now = hookNow()?.k, still = !hookMoving();
     if (still || !S.easy) for (const s of hotspots()) {
-      if (S.hook.lightT >= 0 || (s.id === 'crank' && S.hook.pinned)) continue;
+      if (h.lightT >= 0 || (s.id === 'crank' && h.liftTest) || (h.sel && s.id !== 'loop' && s.id !== 'chain')) continue;
       const q = w.hotspotScreen(s), mine = K[s.id].includes(now); if (!q || (S.easy && !mine && !s.done)) continue;                 // Easy: only the part you need and the ones you have done
-      label(s.id + (s.arg || ''), q[0], q[1], N[s.id], `${s.done ? 'done' : ''} ${S.easy ? mine ? 'cur' : '' : 'named'}`, () => { if (S.easy ? mine && !hookMoving() : !s.done) act(D[s.id] || s.id); });
+      label(s.id + (s.arg || ''), q[0], q[1], s.id === 'loop' ? `${SIDE[s.arg]} loop` : S.easy || !s.arg ? N[s.id] : `${SIDE[s.arg]} chain`, `${s.done ? 'done' : ''} ${s.sel ? 'sel' : ''} ${S.easy ? mine ? 'cur' : '' : 'named'} ${s.arg === 'D' || s.id === 'latch' ? 'flip' : ''}`,
+        () => { if (S.easy ? mine && !hookMoving() : !s.done || s.id === 'chain') act(D[s.id] || s.id, s.arg); });   // Normal: clicking a hooked chain takes it off again
     }
   }
   if (m === 'tire' && (S.easy || S.tire.lowered)) for (const [id, txt, x, y, z] of w.tire.spots()) {
@@ -210,7 +218,7 @@ function screen(m) {
     if (!s && !wait) { next = ['Again', () => enterTireMode()]; const e = T.errs; return [...n, 'Tire changed', (e.length ? `${e.length} mistake${e.length > 1 ? 's' : ''}. ${[...new Set(e)][0]}` : 'No mistakes.') + ' Stow the flat and the kit, then pull the blocks.']; }
     if (!s) return [...n, 'Tighten in a star pattern', 'Last nut.'];
     if (!S.easy && !now) return [...n, 'Change the tire', T.lowered ? 'Tighten the nuts in the right order.' : 'You pick the order. Mistakes are counted.'];
-    return [...n, s.title, s.why];
+    return [...n, s.title, (s.hold && !now ? `Hold ${s.key}. ` : '') + s.why];
   }
   if (m === 'tow') {
     const t = S.tow, d = Math.round(Math.abs(t.gamma) * 180 / Math.PI), k = towMetrics();
@@ -219,15 +227,16 @@ function screen(m) {
   }
   if (m === 'hookup') {
     const g = hookGeom(), h = S.hook, s = hookNow(), p = R.world.trailer.playing(h), done = HOOK.filter(q => stepDone(q.k) && q.k !== p).length;
-    const n = (s?.k === 'seated' || s?.k === 'weight') && !g.seated ? [String(Math.round((HK.SEAT - h.L) * 1000)), 'mm', 'coupler above the ball'] : s?.k === 'stowed' && S.easy ? [String(Math.round(g.foot * 100)), 'cm', 'jack foot off the ground'] : [String(done), 'of 9', 'steps done'];
+    const n = (s?.k === 'seated' || s?.k === 'weight') && !g.seated ? [String(Math.round((HK.SEAT - h.L) * 1000)), 'mm', 'coupler above the ball'] : s?.k === 'stowed' && S.easy ? [String(Math.round(g.foot * 100)), 'cm', 'jack foot off the ground'] : [String(done), `of ${HOOK.length}`, 'steps done'];
     if (S.state === 'hooked') return [...n, 'Hookup finished', 'See the results above.'];
     if (h.lightTimer !== null) return [...n, 'Light check running', 'Watch the brake lights, then left, then right.'];
-    if (p === 'chains' && h.chainD) return [...n, ...chainCaption(R.world.trailer.M.chain)];
+    if (S.easy && p === 'chains' && h.chainD) return [...n, ...chainCaption(R.world.trailer.M)];
+    if (h.sel) return [...n, `${h.sel === 'D' ? 'Driver' : 'Passenger'} side chain in hand`, 'Pick the loop to hook it to, or press Back to put it down.'];
     if (!S.easy) return [...n, 'Hook up the trailer', 'You pick the order. Press Finish when it is ready to tow.'];
     return s ? [...n, s.title, s.why] : [...n, 'Everything is hooked up', 'Walk around it once more, then finish.'];
   }
   const o = offset(), n = [...cmOr(o.d), 'ball to coupler'];
-  if (S.state === 'crash') return [...n, 'Contact with the trailer', 'Press Reset to try again.', 'bad'];
+  if (S.state === 'crash') return [...n, 'Contact with the trailer', 'Press Restart to try again.', 'bad'];
   const cue = m === 'driver' && R.world.cue;
   if (cue && cue.sig !== 'none') return [...n, 'Spotter: ' + { back: 'come back', slow: 'slow', stop: 'stop', left: 'hitch left', right: 'hitch right', fwd: 'pull ahead' }[cue.sig], cue.why.replace(' — ', ' for '), cue.sig === 'stop' ? 'good' : ''];
   if (m === 'driver' && S.state === 'run') return [...n, 'Back up to the trailer', 'Watch the spotter in your left mirror.'];
@@ -244,12 +253,15 @@ export function deck() {
   if (!R.world) return;
   const m = mode(), st = m === 'start', hidden = document.body.classList.contains('clean');
   if (m !== shown) {
+    if (shown) hideToast();
     shown = m; document.body.dataset.mode = m; fitK = '';
     $('yardStart').hidden = $('yardOpts').hidden = !st; $('jobNav').hidden = $('deck').hidden = st;
     $('kSig').hidden = !SIGL[m]; $('kHook').hidden = m !== 'hookup'; $('kTire').hidden = m !== 'tire';
     all('#jobNav [data-job]').forEach(b => attr(b, 'aria-current', b.dataset.job === m));
     if (SIGL[m]) all('#kSig [data-l]').forEach(s => text(s, SIGL[m][s.dataset.l]));
   }
+  if (HAND.on && m !== 'spotter') { stopCamera(); camWanted = true; }
+  if (HEAD.on && m !== 'driver' && m !== 'tow') headStop();
   if (viewK !== m) { viewK = m; $('viewRow').hidden = !VIEWS[m]; $('viewRow').innerHTML = (VIEWS[m] || []).map(([v, l]) => v ? `<button type="button" data-v="${v}">${l}</button>` : '<span></span>').join(''); }
   const v = viewNow(m); all('#viewRow button').forEach(b => attr(b, 'aria-pressed', b.dataset.v === v || b.dataset.v === 's:' + S.tow?.scenario && m === 'tow'));
   all('[data-tog]').forEach(b => { const t = TOG[b.dataset.tog]; if (t.on) attr(b, 'aria-pressed', t.on()); if (t.show && b.closest('#jobMenu')) b.hidden = !t.show(); });
@@ -258,8 +270,8 @@ export function deck() {
   // tell the renderer which part of the screen is free
   const k = [innerWidth, innerHeight, m, hidden, HAND.on, document.body.classList.contains('camMin')].join();
   if (k !== fitK) {
-    fitK = k; const phone = innerWidth <= 860, dh = st || hidden ? 0 : innerHeight - $('deck').getBoundingClientRect().top;
-    Object.assign(R.world.free, { top: hidden ? 0 : st ? phone ? 150 : 40 : VIEWS[m] ? 112 : 66, bottom: st ? phone ? 330 : 60 : dh, left: st && !phone ? 220 : HAND.on && m === 'spotter' && !phone && !hidden && !document.body.classList.contains('camMin') ? 330 : 0 });
+    fitK = k; const phone = small(), over = side.matches, dh = st || hidden || over ? 0 : innerHeight - $('deck').getBoundingClientRect().top;
+    Object.assign(R.world.free, { top: hidden ? 0 : st ? phone && !over ? 150 : 40 : VIEWS[m] ? 112 : 66, bottom: st ? phone && !over ? 330 : 60 : dh, right: over && !hidden ? innerWidth - (st ? $('yardStart').querySelector('.jobs') : $('deck')).getBoundingClientRect().left : 0, left: st && over ? 130 : st && !phone ? 220 : HAND.on && m === 'spotter' && !phone && !hidden && !document.body.classList.contains('camMin') ? 330 : 0 });
     document.documentElement.style.setProperty('--deck', `${dh}px`);
   }
   labels(hidden ? '' : m);
@@ -271,6 +283,7 @@ export function deck() {
     hookDeck();
   } else if (m === 'tire') {
     const now = R.world.tire.playing() || tireNextStep()?.k; all('[data-tk]').forEach(b => { const q = b.dataset.tk; led(b, tireStepDone(q) && q !== now, S.easy && q === now); b.classList.toggle('held', (q === 'jack' && S.tire.pumping > 0) || (q === 'lower' && S.tire.pumping < 0)); });
+    for (const b of $('kTire').querySelectorAll('[data-tk]')) b.disabled = busy();                                  // one step at a time: the keys rest while it plays
     $('tkBack').disabled = busy() || !S.tire.chocked;
   } else all('#kSig .key').forEach(b => led(b, false, false, S.sig[b.dataset.sig]));
 }

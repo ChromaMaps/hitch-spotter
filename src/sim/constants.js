@@ -6,13 +6,13 @@ const DRV = { delay:0.5, vBack:0.70, vSlow:0.22, vFwd:0.35, acc:0.55, dec:1.4, d
 const PASS = 0.05;
 const SIGS = ['back','slow','left','right','fwd','stop'];
 const SPOT={local:[-0.5,-3.4]};   // trailer frame: 0.5 m back from the coupler, 3.4 m out on the driver's side (clear sight line to the ball)
-const HK={SEAT:0.10, SQUAT:0.03, LMAX:0.38, RATE:0.055, STOWLIFT:0.12, LIFTTEST:0.015};
+const HK={SEAT:0.10, SQUAT:0.03, LMAX:0.38, RATE:0.055, STOWLIFT:0.12, LIFTTEST:0.03};
 const STEPS=[
   {k:'seated', t:'Lower the jack until the coupler sits on the ball', req:true},
   {k:'weight', t:'Keep cranking until the truck takes the weight', req:true},
   {k:'latched',t:'Close the coupler latch', req:true},
   {k:'pinned', t:'Lock the latch with its pin', req:true},
-  {k:'liftTest',t:'Lift test: crank up a touch, coupler stays on the ball', req:false},
+  {k:'liftTest',t:'Lift test: jack up a little, coupler holds the ball', req:true},
   {k:'stowed', t:'Retract the jack foot and stow the jack', req:true},
   {k:'chains', t:'Cross the safety chains under the tongue', req:true},
   {k:'inspected',t:'Check the receiver hitch pin and clip', req:true},

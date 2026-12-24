@@ -47,7 +47,7 @@ function step(dt){
     const o=offset();
     if(G.driverMode&&o.d<1.0) G.overshoot=Math.max(G.overshoot,-o.lon);
     if(S.state==='run'&&!G.driverMode){
-      if(o.d<1.5 && S.tk.v<-.45 && S.src.back!=='hand') coach('fast','Too fast this close. Hold <b>Slow</b> (Shift) for the last metre.');
+      if(o.d<1.5 && S.tk.v<-.45 && S.src.back!=='hand') coach('fast','Too fast this close. Hold <b>Slow</b> for the last metre.');
       if(o.lon<-.12 && o.d<.5) coach('past','Ball is past the socket. Signal <b>Stop</b>, then <b>Pull ahead</b>.');
       if(S.cmd.stop && Math.abs(S.tk.v)<.01 && o.d>=DRV.parkRange) coach('far','Driver stopped. Too far from the trailer to park.',8);
       if(HAND.on && S.tk.v<-.05 && !HAND.out?.anyHand) coach('lost','Driver lost sight of your hand and is stopping.',5);
