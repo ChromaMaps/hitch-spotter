@@ -127,6 +127,7 @@ function chooseDriverView(mode){
   G.drivePerspective=mode; setView('chase',true,false); driveDisplay();
 }
 function toggleDriverView(){
+  if(S.state==='tow') return chooseDriverView(G.drivePerspective==='outside'?'both':'outside');
   chooseDriverView(G.drivePerspective==='full'?'outside':G.drivePerspective==='outside'?'dash':'full');
 }
 for(const [id,mode] of [['cabLeft','left'],['cabDash','dash'],['cabRight','right'],['cabRear','rear']]) $(id).addEventListener('click',()=>{chooseDriverView(mode);$(id).blur();});
@@ -146,7 +147,7 @@ function enterTowMode(scenario='straight'){
   $('result').style.display='none';
   G.started=true;
   G.driverMode=true;
-  if(!['left','dash','right','outside'].includes(G.drivePerspective)) G.drivePerspective='outside';
+  if(S.state!=='tow'||!['both','left','right','outside'].includes(G.drivePerspective)) G.drivePerspective='both';          // backing a trailer is done in the mirrors
   initTow(scenario);
   setView('chase',true,false);
   driveDisplay();
@@ -209,7 +210,7 @@ document.querySelectorAll('#spotNav button[data-nav="restart"]').forEach(b=>b.ad
 document.querySelectorAll('#spotNav button[data-nav="menu"]').forEach(b=>b.addEventListener('click',()=>{ $('driveExit').click(); b.blur(); }));
 window.addEventListener('keydown',e=>{
   if(!driveActive()||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea,[contenteditable]')||document.querySelector('.modal.open')) return;
-  const mode={q:'left',c:'dash',e:'right',x:R.world?'rear':null}[e.key.toLowerCase()];
+  const mode={q:'left',c:S.state==='tow'?'both':'dash',e:'right',x:R.world?'rear':null}[e.key.toLowerCase()];
   if(mode){e.preventDefault();e.stopImmediatePropagation();chooseDriverView(mode);}
 },{capture:true});
 $('driveView').addEventListener('click',()=>{toggleDriverView();$('driveView').blur();});

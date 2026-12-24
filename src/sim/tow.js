@@ -17,14 +17,16 @@ const TOW_CFG = {
   lockHold: 3.0,
   bayTol: 0.72,
   bayAngDeg: 14,
-  vBack: 1.05,
+  vBack: 0.8,
   vSlow: 0.42,
   vFwd: 1.15,
 };
 
+// The driver sits on the left, so a bay on that side can be watched in the left mirror. The other side is the blind side.
 const TOW_SCENARIOS = {
-  straight: { id: 'straight', name: 'Straight back' },
-  alley: { id: 'alley', name: '90° alley dock' },
+  straight: { id: 'straight', name: 'Straight back', tk: [0, 1], bay: { x: 0, y: -11.5, ph: Math.PI / 2, w: 3.2, l: 6.4 } },
+  alley: { id: 'alley', name: '90° driver side', tk: [-5.4, 5.4], bay: { x: 4.8, y: -6.2, ph: Math.PI, w: 3.4, l: 6.4 } },
+  blind: { id: 'blind', name: '90° blind side', tk: [5.4, 5.4], bay: { x: -4.8, y: -6.2, ph: 0, w: 3.4, l: 6.4 } },
 };
 
 const wrapPI = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -35,43 +37,14 @@ function trailerTail(tr = S.tr) {
 }
 
 function initTow(scenario = 'straight') {
-  const sc = TOW_SCENARIOS[scenario] ? scenario : 'straight';
-  // Truck + trailer start coupled and straight along the yard pad.
-  if (sc === 'straight') {
-    S.tk = { x: 0, y: 1.0, th: Math.PI / 2, v: 0, d: 0 };
-    const b = ballPos(S.tk);
-    S.tr = { x: b[0], y: b[1], ph: Math.PI / 2 };
-    // Target bay sits straight behind the trailer tail.
-    S.tow = {
-      scenario: sc,
-      bay: { x: 0, y: -11.5, ph: Math.PI / 2, w: 3.2, l: 6.4 },
-      gamma: 0,
-      warn: false,
-      jackknife: false,
-      lockHeld: 0,
-      done: false,
-      t0: S.t,
-      pullUps: 0,
-      wasRev: false,
-    };
-  } else {
-    // 90° sight-side alley dock: rig starts angled past the driver's-side bay entrance.
-    S.tk = { x: 2.2, y: 3.8, th: Math.PI / 2, v: 0, d: 0 };
-    const b = ballPos(S.tk);
-    S.tr = { x: b[0], y: b[1], ph: Math.PI / 2 };
-    S.tow = {
-      scenario: sc,
-      bay: { x: -4.8, y: -6.2, ph: 0, w: 3.4, l: 6.4 },
-      gamma: 0,
-      warn: false,
-      jackknife: false,
-      lockHeld: 0,
-      done: false,
-      t0: S.t,
-      pullUps: 0,
-      wasRev: false,
-    };
-  }
+  const sc = TOW_SCENARIOS[scenario] || TOW_SCENARIOS.straight, bay = { ...sc.bay }, u = hd(bay.ph);
+  // Truck and trailer start coupled and straight. In Normal the rig starts a little out of line.
+  const off = S.easy ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.6);
+  S.tk = { x: sc.tk[0] + (sc.id === 'straight' ? off : 0), y: sc.tk[1], th: Math.PI / 2, v: 0, d: 0 };
+  const b = ballPos(S.tk);
+  S.tr = { x: b[0], y: b[1], ph: Math.PI / 2 };
+  const cones = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, c]) => ({ x: bay.x + u[0] * a * bay.l / 2 - u[1] * c * bay.w / 2, y: bay.y + u[1] * a * bay.l / 2 + u[0] * c * bay.w / 2, hit: false }));
+  S.tow = { scenario: sc.id, bay, cones, gamma: 0, warn: false, jackknife: false, lockHeld: 0, done: false, t0: S.t, pullUps: 0, wasRev: false, coach: null, coachAt: 0, ahead: false };
   S.state = 'tow';
   S.stops = 0;
   S.wasMoving = false;
@@ -93,6 +66,35 @@ function towMetrics() {
   const angDeg = Math.abs(wrapPI(S.tr.ph - bay.ph)) * 180 / Math.PI;
   const inside = d <= TOW_CFG.bayTol && angDeg <= TOW_CFG.bayAngDeg;
   return { d, angDeg, inside, tail };
+}
+
+// ---------- the coach ----------
+// Works out where the trailer should be heading to reach the bay, then says which way to turn the wheel.
+// The words follow the mirror rule: when one mirror shows more trailer than you want, turn the wheel toward that mirror.
+const deg = Math.PI / 180;
+function towPlan() {
+  const { bay } = S.tow, tr = S.tr, tk = S.tk, u = hd(bay.ph), rel = (x, y) => [(x - bay.x) * u[0] + (y - bay.y) * u[1], -(x - bay.x) * u[1] + (y - bay.y) * u[0]];
+  const [out, side] = rel(tr.x - LT * Math.cos(tr.ph), tr.y - LT * Math.sin(tr.ph)), v = Math.min(0, tk.v);              // trailer axle: metres out of the bay, metres to the right of its centre line
+  const rate = v * Math.tan(tk.d) / TK.L - v * Math.sin(wrapPI(tk.th - tr.ph)) / LT, g = wrapPI(tk.th - tr.ph) + rate * 0.45;   // hitch angle a moment from now: hands need time
+  const psi = wrapPI(tr.ph - bay.ph) - rate * 0.2;
+  const want = clamp(Math.atan(side * 0.42), -88 * deg, 88 * deg), gWant = clamp(-(want - psi) * 1.15, -30 * deg, 30 * deg);
+  const [, tside] = rel(tk.x, tk.y);
+  return { out, side, psi, g, gWant, back: Math.atan(TK.L * (Math.sin(g) / LT * 1.35 + 0.6 * (g - gWant))), ahead: 1.6 * wrapPI(bay.ph - Math.atan(tside * 0.35) - tk.th) };
+}
+function towCoach() {
+  const t = S.tow, p = towPlan(), m = towMetrics(), was = t.coach, big = Math.abs(t.gamma) / deg, psi = Math.abs(p.psi) / deg;
+  // the trailer has swung to one side of the truck: that is the mirror showing more of it
+  const more = big < 3 ? '' : t.gamma > 0 ? 'right' : 'left';
+  if (m.inside) return { dir: 'stop', turn: '', more, why: 'in' };
+  if (t.ahead) { if ((big < 10 && p.out > 7 && Math.abs(p.side) < 0.35 && psi < 9) || p.out > 13) t.ahead = false; }
+  else if (t.jackknife || big > 46 || (p.out < 3.6 && p.out > -4 && (Math.abs(p.side) > 0.5 + Math.max(0, p.out) * 0.12 || psi > 16 + Math.max(0, p.out) * 5))) t.ahead = true;
+  const d = (t.ahead ? p.ahead : p.back) / deg, on = was?.turn ? 3 : 7, turn = d > on ? 'right' : d < -on ? 'left' : '';
+  return { dir: t.ahead ? 'ahead' : 'back', turn, more, why: t.ahead ? big > 40 ? 'sharp' : 'line' : !turn ? 'good' : more === turn ? 'less' : 'more' };        // less: bring the trailer back in line; more: start the trailer turning
+}
+/** A cone knocked over by the trailer or the truck, checked against both outlines. */
+function hitCones() {
+  const inBox = (x, y, th, x0, x1, w, c) => { const dx = c.x - x, dy = c.y - y, u = hd(th), a = dx * u[0] + dy * u[1], b = -dx * u[1] + dy * u[0]; return a > x0 - 0.12 && a < x1 + 0.12 && Math.abs(b) < w + 0.12; };
+  for (const c of S.tow.cones) if (!c.hit && (inBox(S.tr.x, S.tr.y, S.tr.ph, -TAIL, -1.3, TR.w / 2, c) || inBox(S.tk.x, S.tk.y, S.tk.th, -TK.ro, TK.L + TK.fo, TK.w / 2, c))) { c.hit = true; const f = S.tk.v < 0 ? S.tr.ph + Math.PI : S.tk.th; c.fall = [Math.cos(f), Math.sin(f)]; emit('sound', 'thud'); }
 }
 
 function towStep(dt) {
@@ -138,12 +140,15 @@ function towStep(dt) {
   const gDeg = Math.abs(gamma) * 180 / Math.PI;
   tw.warn = gDeg >= TOW_CFG.warnDeg;
   if (gDeg >= TOW_CFG.jackDeg) {
-    if (!tw.jackknife) emit('toast', '⚠ Jackknife angle reached — pull ahead to straighten out.', 2800);
+    if (!tw.jackknife) emit('sound', 'clunk');
     tw.jackknife = true;
     if (tk.v < 0) tk.v = 0;
   } else if (gDeg < TOW_CFG.jackDeg - 4) {
     tw.jackknife = false;
   }
+
+  hitCones();
+  if (!tw.coach || S.t - tw.coachAt > 0.35 || S.t < tw.coachAt) { tw.coach = towCoach(); tw.coachAt = S.t; }                   // steady enough to read
 
   const moving = Math.abs(tk.v) > 0.04;
   if (moving) S.wasMoving = true;
@@ -158,11 +163,10 @@ function towStep(dt) {
       tw.done = true;
       tk.v = 0;
       emit('sound', 'clunk');
-      emit('toast', `<b>Parked in bay!</b> ${tw.pullUps} pull-up${tw.pullUps === 1 ? '' : 's'} · ${Math.round(m.angDeg)}° off line.`, 4500);
     }
   } else {
     tw.lockHeld = 0;
   }
 }
 
-export { LT, TAIL, TOW_CFG, TOW_SCENARIOS, initTow, towMetrics, towStep, trailerTail, wrapPI };
+export { LT, TAIL, TOW_CFG, TOW_SCENARIOS, initTow, towCoach, towMetrics, towStep, trailerTail, wrapPI };

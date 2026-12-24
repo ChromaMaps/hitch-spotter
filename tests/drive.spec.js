@@ -37,7 +37,9 @@ test('drive mode: park lined up, then hookup keeps the same renderer', async ({ 
   await simSteps(page, 40);
   await page.keyboard.up(' ');
   await expect.poll(() => page.evaluate(() => window.__hitch.S.state)).toBe('parked');
-  await expect(page.locator('#resH')).toContainText('Lined up');
+  await expect(page.locator('#scT')).toHaveText('Lined up');
+  await expect(page.locator('#result')).toBeHidden();                            // one line on the deck, no card
+  await expect(page.locator('#deckNext')).toHaveText('Hook up');
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => window.__hitch.S.state)).toBe('hookup');
   await expect(page.locator('body')).toHaveClass(/sw3on/);

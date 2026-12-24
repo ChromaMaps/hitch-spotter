@@ -5,57 +5,78 @@ import { open as openApp, job, lineUp, simSteps } from './helpers.js';
 const open = async page => { const e = await openApp(page); await page.evaluate(() => { window.__hitch.R.world.renderer.render = () => {}; }); return e; };
 
 const S = (page, f) => page.evaluate(f);
-// the tire animations play with the picture, so let them finish at speed
-const settle = page => page.evaluate(() => { const t = window.__hitch.R.world.tire; for (let i = 0; i < 400; i++) t.update(0.05); });
-const hold = async (page, sel, steps) => { const b = await page.locator(sel).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await simSteps(page, steps); await page.mouse.up(); };
+// play a tire step to its end at speed: the jack runs in the sim, the rest with the picture
+const settle = page => page.evaluate(() => { const H = window.__hitch, t = H.R.world.tire; for (let i = 0; i < 900 && (t.playing() || i < 2); i++) { H.step(0.05); t.update(0.05); } });
+const go = async (page, label) => { await expect(page.locator('#hkGo')).toHaveText(label, { timeout: 20_000 }); await page.click('#hkGo'); await expect.poll(() => S(page, () => !!window.__hitch.R.world.tire.playing()), { timeout: 20_000 }).toBe(true); await settle(page); };
+const TIRE = ['Place wheel blocks', 'Loosen all six', 'Jack it up', 'Take nuts off', 'Swap the wheel', 'Start nuts by hand', 'Let it down', 'Tighten all six'];
 
-test('tire change from the deck: wrong order is blocked, right order finishes', async ({ page }) => {
+test('tire: one button from start to finish, then Back all the way to the start', async ({ page }) => {
   const errors = await open(page);
   await job(page, 'tire');
-  await expect(page.locator('#scT')).toHaveText('Block the opposite wheel');
-  await page.click('[data-tk=lugsOff]');
-  expect(await S(page, () => window.__hitch.S.tire.lugsOff)).toBe(false);
-  expect(await S(page, () => window.__hitch.S.tire.errs.length)).toBe(1);
-  await page.click('[data-tk=chock]'); await settle(page);
-  await page.click('[data-tk=break]'); await settle(page);
-  await hold(page, '[data-tk=jack]', 120);
-  expect(await S(page, () => window.__hitch.S.tire.lift)).toBe(1);
-  for (const k of ['lugsOff', 'swap', 'lugsOn']) { await page.click(`[data-tk=${k}]`); await settle(page); }
-  await hold(page, '[data-tk=lower]', 120);
+  await expect(page.locator('#hkBack')).toBeDisabled();
+  for (const l of TIRE) await go(page, l);
+  await expect(page.locator('#scT')).toHaveText('Tire changed');
+  expect(await S(page, () => window.__hitch.S.tire.errs)).toEqual([]);
+  for (let i = 0; i < 12 && await page.locator('#hkBack').isEnabled(); i++) { await page.click('#hkBack'); await settle(page); await page.waitForTimeout(120); }
+  expect(await S(page, () => { const { chocked, broken, lift, lugsOff, swapped, lugsOn, lowered, torqued } = window.__hitch.S.tire; return { chocked, broken, lift, lugsOff, swapped, lugsOn, lowered, n: torqued.length }; })).toEqual({ chocked: false, broken: false, lift: 0, lugsOff: false, swapped: false, lugsOn: false, lowered: false, n: 0 });
+  expect(errors).toEqual([]);
+});
+
+test('tire: every step takes its time, and Skip jumps to the end of it', async ({ page }) => {
+  await open(page);
+  await job(page, 'tire');
+  const secs = await S(page, () => {
+    const H = window.__hitch, t = H.R.world.tire, out = {};
+    for (const [k, a] of [['chock', 'chock'], ['break', 'break'], ['jack', 'raise'], ['lugsOff', 'lugsOff'], ['swap', 'swap'], ['lugsOn', 'lugsOn'], ['lower', 'drop'], ['torque', 'star']]) { H.tireAct(a); let n = 0; do { H.step(0.05); t.update(0.05); n++; } while (t.playing() && n < 2000); out[k] = n * 0.05; }
+    return out;
+  });
+  expect(secs.chock).toBeGreaterThan(5);
+  for (const k of ['break', 'jack', 'lugsOff', 'swap', 'lugsOn', 'lower', 'torque']) { expect(secs[k], k).toBeGreaterThan(10); expect(secs[k], k).toBeLessThan(25); }
+  await page.click('#jobReset');
+  await page.click('#hkGo');
+  await expect(page.locator('#hkAlt')).toHaveText('Skip', { timeout: 20_000 });
+  await page.click('#hkAlt');
+  await expect(page.locator('#hkGo')).toHaveText('Loosen all six');
+});
+
+test('tire, Normal: the wrong step is refused and counted, and the nuts go in star order', async ({ page }) => {
+  const errors = await open(page);
+  await S(page, () => { window.__hitch.S.easy = false; });
+  await job(page, 'tire');
+  const pick = async k => { await page.click(`#hkSteps [data-step=${k}]`); await settle(page); await page.waitForTimeout(200); };
+  await pick('lugsOff');
+  expect(await S(page, () => [window.__hitch.S.tire.lugsOff, window.__hitch.S.tire.errs.length])).toEqual([false, 1]);
+  for (const k of ['chock', 'break', 'jack', 'lugsOff', 'swap', 'lugsOn', 'lower']) await pick(k);
   await S(page, () => window.__hitch.tireAct('torque', 1));                       // not the first nut in the star
   expect(await S(page, () => window.__hitch.S.tire.torqued.length)).toBe(0);
   for (const i of [0, 3, 1, 4, 2, 5]) { await page.evaluate(i => window.__hitch.tireAct('torque', i), i); await settle(page); }
   await expect(page.locator('#scT')).toHaveText('Tire changed');
-  await expect(page.locator('#deckNext')).toHaveText('Again');
+  await expect(page.locator('#hkGo')).toHaveText('Start again');
+  await S(page, () => { window.__hitch.S.easy = true; });
   expect(errors).toEqual([]);
 });
 
-test('letting go of the jack stops it', async ({ page }) => {
+const cam = page => S(page, () => { const c = window.__hitch.R.world.camera, r = v => Math.round(v * 20) / 20; return [r(c.position.x), r(c.position.y), r(c.position.z)]; });
+const still = async page => { let a; await expect.poll(async () => { const b = await cam(page), same = JSON.stringify(a) === JSON.stringify(b); a = b; return same; }, { intervals: [400], timeout: 30_000 }).toBe(true); return a; };
+
+test('the view stays put when a step ends, and a view you choose or move is never taken away', async ({ page }) => {
   await open(page);
   await job(page, 'tire');
-  await page.click('[data-tk=chock]'); await settle(page);
-  await page.click('[data-tk=break]'); await settle(page);
-  await hold(page, '[data-tk=jack]', 15);
-  const a = await S(page, () => window.__hitch.S.tire.lift);
-  await simSteps(page, 20);
-  expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(1);
-  expect(await S(page, () => window.__hitch.S.tire.lift)).toBe(a);
+  await go(page, TIRE[0]);
+  const a = await still(page); await page.waitForTimeout(800); expect(await cam(page)).toEqual(a);            // Follow: no jump when the step ends
+  await page.click('#viewRow [data-v=low]'); const b = await still(page);
+  await go(page, TIRE[1]); await go(page, TIRE[2]); expect(await still(page)).toEqual(b);                      // a picked angle holds through the next steps
+  await page.click('#viewRow [data-v=close]'); await still(page);
+  await page.mouse.move(500, 330); await page.mouse.down(); await page.mouse.move(640, 300, { steps: 4 }); await page.mouse.up();
+  const c = await still(page); await go(page, TIRE[3]); await go(page, TIRE[4]); expect(await still(page)).toEqual(c);
+  await job2(page, 'hookup');
+  await page.mouse.move(500, 330); await page.mouse.down(); await page.mouse.move(420, 300, { steps: 4 }); await page.mouse.up();
+  const d = await still(page);
+  for (let i = 0; i < 3; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await page.waitForTimeout(300); await simSteps(page, 200); }
+  await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
+  expect(await still(page)).toEqual(d);
 });
-
-test('tire: Back undoes one step at a time, all the way to the start', async ({ page }) => {
-  const errors = await open(page);
-  await job(page, 'tire');
-  await page.click('[data-tk=chock]'); await settle(page);
-  await page.click('[data-tk=break]'); await settle(page);
-  await hold(page, '[data-tk=jack]', 120);
-  await page.click('[data-tk=lugsOff]'); await settle(page);
-  for (const done of [f => f.lift === 1 && !f.lugsOff, f => f.lift === 0 && f.broken, f => !f.broken && f.chocked, f => !f.chocked]) {
-    await page.click('#tkBack'); await simSteps(page, 100); await settle(page);
-    expect(done(await S(page, () => ({ ...window.__hitch.S.tire })))).toBe(true);
-  }
-  expect(await S(page, () => window.__hitch.S.tire.errs.length)).toBe(0);
-  expect(errors).toEqual([]);
-});
+const job2 = (page, m) => page.click(`#jobNav [data-job=${m}]`);
 
 const hook = page => S(page, () => { const { L, latched, pinned, stowed, chainD, chainP, inspected, cord, lights, errs } = window.__hitch.S.hook; return { L, latched, pinned, stowed, crossed: chainD === 'P' && chainP === 'D', inspected, cord, lights, errs }; });
 
@@ -83,17 +104,36 @@ test('hookup: a finished step can be opened again from the progress row', async 
   expect(await hook(page)).toMatchObject({ latched: true, pinned: false, stowed: false, crossed: false, errs: {} });
 });
 
-test('tow: steering left in reverse sends the trailer right, as the hint says', async ({ page }) => {
+test('tow opens on both mirrors, and steering toward the mirror that shows more trailer straightens it', async ({ page }) => {
   const errors = await open(page);
   await job(page, 'tow');
-  await expect(page.locator('#scP')).toContainText('steer left to send it right');
-  const right = () => S(page, () => { const { tr } = window.__hitch.S; return tr.x - 5.5 * Math.cos(tr.ph); });
-  const x0 = await right();
-  await page.keyboard.down('ArrowDown'); await page.keyboard.down('ArrowLeft');
-  await simSteps(page, 50);
-  await page.keyboard.up('ArrowLeft'); await page.keyboard.up('ArrowDown');
-  expect(await right()).toBeLessThan(x0 - 0.3);                                   // the rig faces +y, so its right side is -x
+  expect(await S(page, () => window.__hitch.G.drivePerspective)).toBe('both');
+  await page.keyboard.down('ArrowDown'); await page.keyboard.down('ArrowLeft'); await simSteps(page, 40); await page.keyboard.up('ArrowLeft');
+  expect(await S(page, () => { const { tr } = window.__hitch.S; return tr.x - 5.5 * Math.cos(tr.ph); })).toBeLessThan(-0.2);   // steer left in reverse: the tail goes right (the rig faces +y, so right is -x)
+  expect(await S(page, () => window.__hitch.S.tow.coach.more)).toBe('right');
+  await expect(page.locator('#scT')).toHaveText('Steer right');
+  const a = await S(page, () => Math.abs(window.__hitch.S.tow.gamma));
+  await page.keyboard.down('ArrowRight'); await simSteps(page, 90); await page.keyboard.up('ArrowRight'); await page.keyboard.up('ArrowDown');
+  expect(await S(page, () => Math.abs(window.__hitch.S.tow.gamma))).toBeLessThan(a - 0.1);
   expect(errors).toEqual([]);
+});
+
+test('tow: doing what the coach says parks the trailer in every bay without touching a cone', async ({ page }) => {
+  await open(page);
+  await job(page, 'tow');
+  for (const sc of ['straight', 'alley', 'blind']) {
+    await page.click(`#viewRow [data-v="s:${sc}"]`);
+    const r = await S(page, () => { const H = window.__hitch, s = H.S; let n = 0; for (; n < 2400 && !s.tow.done; n++) { const c = s.tow.coach || { dir: 'back', turn: '' }; window.__extSig = { back: c.dir === 'back', fwd: c.dir === 'ahead', stop: c.dir === 'stop', left: c.turn === 'left', right: c.turn === 'right' }; H.step(0.05); } window.__extSig = null; return { done: s.tow.done, hits: s.tow.cones.filter(c => c.hit).length }; });
+    expect(r, sc).toEqual({ done: true, hits: 0 });
+  }
+  await expect(page.locator('#scT')).toHaveText('Parked in the bay');
+});
+
+test('tow: a cone you back over falls and is counted', async ({ page }) => {
+  await open(page);
+  await job(page, 'tow');
+  await S(page, () => { const H = window.__hitch, s = H.S; s.tk.x += 1; s.tr.x += 1; window.__extSig = { back: true }; for (let i = 0; i < 260; i++) H.step(0.05); window.__extSig = null; });
+  expect(await S(page, () => window.__hitch.S.tow.cones.filter(c => c.hit).length)).toBeGreaterThan(0);
 });
 
 test('hand signals drive the truck the same way as the keys', async ({ page }) => {
@@ -205,19 +245,6 @@ test('lift test: refused before the pin, then passes', async ({ page }) => {
   expect(await h(x => x.lift)).toBe(true);
 });
 
-test('tire keys rest while a step plays, and say when to hold', async ({ page }) => {
-  await open(page);
-  await job(page, 'tire');
-  await page.click('[data-tk=chock]');
-  await expect(page.locator('[data-tk=break]')).toBeDisabled();
-  await settle(page);
-  await expect(page.locator('[data-tk=break]')).toBeEnabled();
-  await page.click('[data-tk=break]'); await settle(page);
-  await expect(page.locator('#scP')).toContainText('Hold Raise');
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(page.locator('[data-tk=jack] kbd')).toBeVisible();
-});
-
 test('Help keeps the keys to itself, and Space presses a selected button', async ({ page }) => {
   await open(page);
   await job(page, 'spotter');
@@ -239,7 +266,7 @@ test('Help keeps the keys to itself, and Space presses a selected button', async
 test('old warnings go when the job changes, and a parked run survives Easy/Normal', async ({ page }) => {
   await open(page);
   await job(page, 'tire');
-  await page.click('[data-tk=lugsOff]');
+  await S(page, () => window.__hitch.tireAct('lugsOff'));
   await expect(page.locator('#toast')).toBeVisible();
   await page.click('#jobNav [data-job=spotter]');
   await expect(page.locator('#toast')).toBeHidden({ timeout: 1500 });

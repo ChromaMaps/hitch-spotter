@@ -13,18 +13,21 @@ const VIEWS = {
   'hook:lights': [[-5.2, 1.9, -4.8], [-1.7, 0.85, 0]], 'hook:done': [[-4.5, 1.7, -4.5], [-1.4, 0.8, 0]], 'hook:all': [[-3.1, 1.5, -2.1], [-1.6, 0.55, 0]],
   'tire:chock': [[5.2, 0.98, 3.05], [3.7, 0.34, 0.86]], 'tire:break': [[-0.75, 0.8, -2.75], [0.02, 0.4, -0.95]], 'tire:jack': [[-2.75, 0.78, -2.45], [-0.75, 0.34, -0.62]],
   'tire:lugsOff': [[-0.75, 0.95, -3.0], [-0.24, 0.31, -1.02]], 'tire:swap': [[-0.9, 1.2, -4.1], [0.12, 0.36, -1.0]], 'tire:lugsOn': [[-0.75, 0.95, -3.0], [-0.24, 0.33, -1.02]], 'tire:lower': [[-2.75, 0.78, -2.45], [-0.75, 0.34, -0.62]],
+  'tire:v-pov': [[-0.75, 1.45, -3.0], [0.02, 0.5, -0.9]], 'tire:v-behind': [[-4.0, 0.95, -1.5], [-0.5, 0.4, -0.55]], 'tire:v-low': [[-2.0, 0.24, -2.7], [-0.15, 0.36, -0.6]], 'tire:v-high': [[-1.5, 3.3, -3.0], [-0.1, 0.35, -0.95]], 'tire:v-other': [[5.6, 1.1, 3.5], [3.4, 0.4, 0.8]],
   'tire:torque': [[-0.4, 0.68, -2.35], [0, 0.41, -1.0]], 'tire:done': [[-2.7, 1.35, -4.4], [0.5, 0.7, -0.6]], 'tire:all': [[-2.3, 1.2, -4.3], [0.2, 0.45, -0.8]],
 };
-const cur = { p: new THREE.Vector3(), t: new THREE.Vector3(), key: '', init: false, fov: 34 };
+const cur = { p: new THREE.Vector3(), t: new THREE.Vector3(), key: '', init: false, fov: 34, left: 9 };
 const p = new THREE.Vector3(), t = new THREE.Vector3(), o = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** frame = {x, z, th}: where the truck's rear axle is (or will be) parked. gap = metres the truck still has to go. fit = how much wider the view must be to clear the panels. */
 export function guideCamera(camera, dt, key, frame, gap, fit) {
-  if (!VIEWS[key]) key = key.split(':')[0] + ':all';
+  const job = k => k.split(':')[0];
+  if (!VIEWS[key]) key = job(key) + ':all';
+  if (HC.mine) { if (job(key) === job(cur.key)) key = cur.key; else HC.mine = false; }              // once you have moved the view it is yours: it stays put from step to step
   if (key !== cur.key) {
     if (cur.key) { HC.az = HC.el = 0; HC.zoom = 1; V3.orbit = { az: -2.2, el: 0.42, r: 13 }; }
-    if (key.split(':')[0] !== cur.key.split(':')[0]) cur.init = false;
+    if (job(key) !== job(cur.key) || job(key) === 'tire' && (VIEWS[key][0][2] > 1.5) !== (VIEWS[cur.key]?.[0][2] > 1.5)) cur.init = false;                    // cut to the other side of the truck, do not fly through it
     cur.key = key;
   }
   const [a, b] = VIEWS[key]; t.set(...b); p.set(...a).sub(t);
@@ -39,6 +42,10 @@ export function guideCamera(camera, dt, key, frame, gap, fit) {
   const c = Math.cos(frame.th), s = Math.sin(frame.th), W = v => { const x = v.x * c - v.z * s, z = v.x * s + v.z * c; v.x = frame.x + x; v.z = frame.z + z; };
   W(p); W(t); p.y = Math.max(0.1, p.y);
   const k = cur.init && !still ? 1 - Math.exp(-dt * (V3.drag ? 14 : 2)) : 1; cur.init = true;
-  cur.p.lerp(p, k); cur.t.lerp(t, k); cur.fov += (Math.min(92, lens) - cur.fov) * k;
+  cur.left = cur.p.distanceTo(p) * (1 - k); cur.p.lerp(p, k); cur.t.lerp(t, k); cur.fov += (Math.min(92, lens) - cur.fov) * k;
   camera.position.copy(cur.p); camera.up.copy(UP); camera.lookAt(cur.t); camera.fov = cur.fov; camera.near = 0.03;
 }
+
+/** How far the camera still has to travel, in metres. */
+export const guideLeft = () => cur.left;
+export const guideReset = () => { HC.mine = false; HC.az = HC.el = 0; HC.zoom = 1; V3.orbit = { az: -2.2, el: 0.42, r: 13 }; };

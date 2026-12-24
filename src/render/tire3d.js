@@ -25,7 +25,7 @@ export function makeTireRig(scene, truck) {
   const bag = shop.makeToolBag(); bag.position.set(-0.66, 0, -1.5); bag.rotation.y = -0.1; rig.add(bag);
   const wrench = shop.makeWrench(); rig.add(wrench);
   const A = { chock: 0, jack: 0, brk: 0, off: 0, swap: 0, on: 0, tq: 0, turn: 0 };
-  let owner = null;
+  let owner = null, quiet = false;
   const v1 = V(0, 0, 0), v2 = V(0, 0, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
   const path = (keys, s, pos, quat) => { let i = 1; while (i < keys.length - 1 && s > keys[i][0]) i++; const a = keys[i - 1], b = keys[i], u = sm((s - a[0]) / (b[0] - a[0])); pos.lerpVectors(a[1], b[1], u); quat.slerpQuaternions(a[2], b[2], u); };
   const up = (x, z) => V(x, R, z);
@@ -33,31 +33,31 @@ export function makeTireRig(scene, truck) {
   /** The step whose motion is still playing (forward, or undoing), or ''. */
   function playing() {
     const T = S.tire; if (!T) return '';
-    if (T.goal != null) return T.lugsOn ? 'lower' : 'jack';
+    if (T.goal != null) return T.lugsOn ? 'lower' : 'jack'; if (A.tq !== T.torqued.length) return 'torque';
     if (A.on !== (T.lugsOn ? 6 : 0)) return T.swapped && A.swap < 1 ? 'swap' : 'lugsOn'; if (A.swap !== (T.swapped ? 1 : 0)) return 'swap';
     if (A.off !== (T.lugsOff ? 6 : 0)) return 'lugsOff'; if (A.brk !== (T.broken ? 6 : 0)) return 'break'; if (A.chock !== (T.chocked ? 1 : 0)) return 'chock'; return '';
   }
   // move one motion toward its target; tick(n) runs each time it passes a whole number
   function go(k, to, rate, dt, tick) {
     const was = A[k]; if (was === to) return; const d = dt * rate * (still ? 8 : 1);
-    A[k] = was < to ? Math.min(to, was + d) : Math.max(to, was - d * 1.6);
+    A[k] = was < to ? Math.min(to, was + d) : Math.max(to, was - d * 2.2);
     if (tick && Math.floor(A[k] + 0.55) !== Math.floor(was + 0.55)) tick(Math.floor(was + 0.55));
   }
-  const snd = (k, n) => emit('sound', k, n);
+  const snd = (k, n) => { if (!quiet) emit('sound', k, n); };
 
   function update(dt) {
     const T = S.state === 'tire' ? S.tire : null;
     rig.visible = corner.visible = !!T; truck.spin[0].visible = !T;
     if (!T) { truck.pivots.forEach(p => { p.position.y = R; }); owner = null; return 0; }
     if (owner !== T) { owner = T; for (const k in A) A[k] = 0; }
-    // seconds per step at these rates: blocks 3, loosen 7, nuts 6, swap 8, each nut tightened 2
-    go('chock', T.chocked ? 1 : 0, 0.33, dt);
-    go('brk', T.broken ? 6 : 0, 0.85, dt, n => snd('creak', n)); go('jack', T.broken && A.brk >= 6 ? 1 : 0, 0.55, dt);
-    if (T.lugsOff || A.swap <= 0) go('off', T.lugsOff ? 6 : 0, 1, dt, n => snd('nut', n));
-    if (T.swapped ? A.off >= 6 : A.on <= 0) { const w = A.swap; go('swap', T.swapped ? 1 : 0, 0.125, dt); for (const [at, s] of [[0.5, 'thud'], [0.97, 'clunk']]) if ((w < at) !== (A.swap < at)) snd(s); }
-    if (!T.lugsOn || A.swap >= 1) go('on', T.lugsOn ? 6 : 0, 1, dt, n => snd('nut', n));
-    go('tq', T.torqued.length, 0.5, dt, n => snd('tight', n));
-    if (T.goal != null) A.turn += dt * 5 * Math.sign(T.goal - T.lift);
+    // seconds per step at these rates: blocks 6, loosen 14, nuts 13, swap 17, each nut tightened 3
+    go('chock', T.chocked ? 1 : 0, 0.17, dt);
+    go('brk', T.broken ? 6 : 0, 0.43, dt, n => snd('creak', n)); go('jack', T.broken && A.brk >= 6 ? 1 : 0, 0.55, dt);
+    if (T.lugsOff || A.swap <= 0) go('off', T.lugsOff ? 6 : 0, 0.46, dt, n => snd('nut', n));
+    if (T.swapped ? A.off >= 6 : A.on <= 0) { const w = A.swap; go('swap', T.swapped ? 1 : 0, 0.06, dt); for (const [at, s] of [[0.5, 'thud'], [0.97, 'clunk']]) if ((w < at) !== (A.swap < at)) snd(s); }
+    if (!T.lugsOn || A.swap >= 1) go('on', T.lugsOn ? 6 : 0, 0.46, dt, n => snd('nut', n));
+    go('tq', T.torqued.length, 0.32, dt, n => snd('tight', n));
+    if (T.goal != null) { const w = A.turn; A.turn += Math.min(dt, 0.1) * 3 * Math.sign(T.goal - T.lift); if (Math.floor(w / 1.05) !== Math.floor(A.turn / 1.05)) snd('jack', T.lift); }
     if (T.pumping) { const w = A.turn; A.turn += dt * 4.2 * (T.pumping > 0 ? 1 : -1); if (Math.floor(w / 1.05) !== Math.floor(A.turn / 1.05)) snd('jack', T.lift); }
 
     const base = T.swapped ? 0 : -FLAT_SAG, L = T.lift, h = L < CONTACT ? base : lerp(base, CLEAR, sm((L - CONTACT) / (1 - CONTACT)));   // height of this corner against level
@@ -94,6 +94,8 @@ export function makeTireRig(scene, truck) {
     else { wrench.position.set(bag.position.x - 0.2, 0.022, bag.position.z + 0.1); wrench.quaternion.copy(qe(-Math.PI / 2, 0, 0.12)); }
     return h;
   }
+  /** Finish the motion that is playing. */
+  function skip() { quiet = true; for (let i = 0; i < 8; i++) update(40); quiet = false; }
   /** Labels for the parts in play: [id, text, x, y, z] in world space (y up). */
   function spots() {
     const T = S.tire, now = playing() || tireNextStep()?.k, out = []; if (!T) return out;
@@ -104,5 +106,5 @@ export function makeTireRig(scene, truck) {
     if (T.lowered && !T.done) for (let i = 0; i < 6; i++) { const [x, y] = lugAt(i); v2.set(x * 1.62, y * 1.62, FACE + 0.03); corner.localToWorld(v2); out.push(['nut' + i, String(STAR_ORDER.indexOf(i) + 1), v2.x, v2.y, v2.z]); }
     return out;
   }
-  return { update, spots, playing, A, finished: () => !!S.tire?.done && A.tq >= 6 };
+  return { update, spots, playing, skip, A, finished: () => !!S.tire?.done && A.tq >= 6 };
 }

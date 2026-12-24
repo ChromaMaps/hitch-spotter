@@ -1,4 +1,5 @@
 import { blip, chime } from '../audio.js';
+import { R } from '../render/bridge.js';
 import { PASS, STEPS } from '../sim/constants.js';
 import { offset } from '../sim/geometry.js';
 import { hookOn, stepDone } from '../sim/hookup.js';
@@ -31,6 +32,7 @@ function showResult(crash){
     $('resS').textContent=G.driveReview+' '+$('resS').textContent;
     if(!crash&&!S.result?.ok){$('resCont').textContent='Reposition'; $('resP').textContent='Reposition and try again. Press Reposition to keep driving.';}
   } else $('resCont').textContent='Signal again (reposition)';
+  if(G.driverMode&&!crash&&R.world){ el.style.display='none'; return; }                       // in the cab the deck says it in one line
   el.style.display='block';
 }
 
@@ -46,7 +48,6 @@ function finishHookup(){
   $('resP').innerHTML=(miss.length?'<b>Not done:</b><br>'+miss.map(s=>'• '+s.t+(s.k==='chains'&&straight?' (hooked straight, not crossed)':'')).join('<br>'):'Every required step is done.')+
     (nErr?'<br><br><b>Mistakes ('+nErr+'):</b><br>'+h.log.filter(l=>l.kind==='err').map(l=>'• '+l.msg).join('<br>'):'');
   $('resS').textContent=`Hookup time ${(S.t-h.t0).toFixed(0)} s · ${G.practiceOnly?'backing skipped':`backing ${h.t0.toFixed(1)} s`}.`;
-  if(G.driverMode&&G.driveReview) $('resS').textContent+=' '+G.driveReview;
   $('resCont').style.display='none'; $('resHook').style.display=''; $('resHook').textContent='Redo hookup'; el.style.display='block';
   pass?chime():blip(220,.3,.15,0,'sawtooth',.6);
 }

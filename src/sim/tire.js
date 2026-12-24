@@ -13,12 +13,12 @@ const STAR_ORDER = [0, 3, 1, 4, 2, 5]; // 6-lug opposite star pattern
 const TIRE_STEPS = [
   { k: 'chock',   key: 'Block',    title: 'Block the opposite wheel',  btn: 'Place wheel blocks',   why: 'Block the wheel diagonally across from the flat, front and back, so the truck cannot roll.' },
   { k: 'break',   key: 'Loosen',   title: 'Loosen the nuts, half a turn', btn: 'Loosen all six',    why: 'Do this while the tire is still on the ground, so the wheel cannot spin.' },
-  { k: 'jack',    key: 'Raise',    title: 'Raise the truck',           btn: 'Hold to turn the jack', why: 'Jack under the axle beside the flat, never under the differential. Turn it from behind the bumper.', hold: true },
+  { k: 'jack',    key: 'Raise',    title: 'Raise the truck',           btn: 'Jack it up', why: 'Jack under the axle beside the flat, never under the differential. Turn it from behind the bumper.', hold: true },
   { k: 'lugsOff', key: 'Nuts off', title: 'Take the nuts off',         btn: 'Take nuts off',        why: 'Keep all six on the tool bag, out of the gravel.' },
   { k: 'swap',    key: 'Swap',     title: 'Swap the flat for the spare', btn: 'Swap the wheel',     why: 'Pull the flat straight off the studs. Hang the spare with the valve stem facing out.' },
   { k: 'lugsOn',  key: 'Nuts on',  title: 'Start the nuts by hand',    btn: 'Start nuts by hand',   why: 'Get all six snug so the wheel sits flat on the hub.' },
-  { k: 'lower',   key: 'Lower',    title: 'Lower the truck',           btn: 'Hold to turn it down', why: 'Put the weight on the tire before the final tightening.', hold: true },
-  { k: 'torque',  key: 'Tighten',  title: 'Tighten in a star pattern', btn: 'Tighten the next nut', why: 'Cross to the opposite nut each time. Check them with a torque wrench as soon as you can.' },
+  { k: 'lower',   key: 'Lower',    title: 'Lower the truck',           btn: 'Let it down', why: 'Put the weight on the tire before the final tightening.', hold: true },
+  { k: 'torque',  key: 'Tighten',  title: 'Tighten in a star pattern', btn: 'Tighten all six', why: 'Cross to the opposite nut each time. Check them with a torque wrench as soon as you can.' },
 ];
 
 function initTire() {
@@ -34,7 +34,8 @@ function initTire() {
     chocked: false,
     broken: false,
     lift: 0,         // 0 = on ground, 1 = raised 10 cm clear
-    goal: null,      // where the jack is heading by itself when you go back
+    goal: null,      // where the jack is heading by itself
+    drop: false,     // letting the truck down onto the spare
     pumping: 0,      // +1 raising, -1 lowering
     lugsOff: false,
     swapped: false,
@@ -96,6 +97,19 @@ function tireAct(action, nut) {
     emit('sound', 'clunk');
     return true;
   }
+  if (action === 'raise' || action === 'drop') {                     // one click: the jack runs to its stop by itself
+    if (t.goal != null || tireStepDone(action === 'raise' ? 'jack' : 'lower', t)) return true;
+    if (!t.chocked) { tireErr(t, 'Block the opposite wheel before you raise the truck.'); return false; }
+    if (action === 'raise' && !t.broken) { tireErr(t, 'Loosen the nuts on the ground before you lift.'); return false; }
+    if (action === 'drop' && !t.lugsOn) { tireErr(t, 'Start all six nuts by hand before you lower the truck.'); return false; }
+    t.drop = action === 'drop'; t.goal = t.drop ? 0 : 1;
+    return true;
+  }
+  if (action === 'star') {                                            // all six, crossing to the opposite nut each time
+    if (!t.lowered) { tireErr(t, 'Lower the truck onto the spare before the final tightening.'); return false; }
+    t.torqued = [...STAR_ORDER]; t.done = true;
+    return true;
+  }
   if (action === 'lugsOff') {
     if (t.lift < 0.96) { tireErr(t, 'Raise the tire clear of the ground before you take the nuts off.'); return false; }
     t.lugsOff = true;
@@ -126,7 +140,6 @@ function tireAct(action, nut) {
       t.torqued.push(STAR_ORDER[t.torqued.length]);
       if (t.torqued.length >= 6) {
         t.done = true;
-        emit('toast', `<b>Tire changed.</b> ${t.errs.length ? `${t.errs.length} mistake${t.errs.length === 1 ? '' : 's'}.` : 'Zero mistakes.'}`, 4500);
       }
     }
     return true;
@@ -135,10 +148,10 @@ function tireAct(action, nut) {
 }
 
 /** Undo the last step. Never counts as a mistake. */
-function tireBack() {
+function tireBack(all = false) {
   const t = S.tire; if (!t || t.goal != null) return false;
-  t.pumping = 0; t.done = false;
-  if (t.torqued.length) t.torqued.pop();
+  t.pumping = 0; t.done = t.drop = false;
+  if (t.torqued.length) { if (all) t.torqued = []; else t.torqued.pop(); }
   else if (t.lowered) { t.lowered = false; t.goal = 1; }
   else if (t.lugsOn && t.lift < 0.99) t.goal = 1;                       // part way down: back up first
   else if (t.lugsOn) t.lugsOn = false;
@@ -151,12 +164,15 @@ function tireBack() {
   return true;
 }
 
+/** Jump the jack to where it is heading. */
+function tireSkip() { if (S.tire?.goal != null) tireStep(60); }
+
 function tireStep(dt) {
   const t = S.tire;
   if (!t || t.done) return;
   if (t.goal != null) {
-    const d = t.goal - t.lift, v = dt * 0.3;
-    if (Math.abs(d) <= v) { t.lift = t.goal; t.goal = null; } else t.lift += Math.sign(d) * v;
+    const d = t.goal - t.lift, v = dt * (d > 0 ? 0.075 : 0.09);          // about 13 s up, 11 s down
+    if (Math.abs(d) <= v) { t.lift = t.goal; t.goal = null; if (t.drop) { t.drop = false; t.lowered = true; } emit('sound', 'clunk'); } else t.lift += Math.sign(d) * v;
     return;
   }
   if (t.pumping > 0) {
@@ -171,4 +187,4 @@ function tireStep(dt) {
   }
 }
 
-export { STAR_ORDER, TIRE_STEPS, tireBack, initTire, tireAct, tireNextStep, tireStep, tireStepDone };
+export { STAR_ORDER, TIRE_STEPS, tireBack, initTire, tireAct, tireNextStep, tireSkip, tireStep, tireStepDone };

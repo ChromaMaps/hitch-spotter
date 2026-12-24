@@ -19,9 +19,9 @@ function setView(m,quiet,remember=true){
 }
 const HOOK_ANGLES=['pov','side','close','high','top'];
 const HOOK_ORBITS={side:[1.62,0.14,1.55],close:[-1.95,0.62,1.55],high:[1.78,1.18,2.6]};
-const HC={angle:'pov',az:0,el:0,zoom:1};
+const HC={angle:'pov',tire:'close',mine:false,az:0,el:0,zoom:1};   // mine: you have moved the guided view, so it no longer follows the steps
 function resetHookView(){
-  HC.az=HC.el=V3.yawOff=V3.pitchOff=0; HC.zoom=1; V3.drag=null;
+  HC.az=HC.el=V3.yawOff=V3.pitchOff=0; HC.zoom=1; HC.mine=false; V3.drag=null;
   if(S.hook) S.hook.wrists={};
 }
 function setHookAngle(angle){
@@ -38,10 +38,11 @@ function cycleView(){
   setHookAngle(HOOK_ANGLES[(HOOK_ANGLES.indexOf(HC.angle)+1)%HOOK_ANGLES.length]);
 }
 function adjustHookView(dx,dy){
+  HC.mine=true;
   if(V3.mode==='pov'){ V3.yawOff=clamp(V3.yawOff-dx*0.004,-2.6,2.6); V3.pitchOff=clamp(V3.pitchOff-dy*0.004,-1,0.9); }
   else { HC.az=(HC.az-dx*0.006)%(2*Math.PI); HC.el=clamp(HC.el+dy*0.005,-0.32,1.22); }
 }
-function zoomHookView(delta){ HC.zoom=clamp(HC.zoom*Math.exp(delta),0.66,2.25); }
+function zoomHookView(delta){ HC.mine=true; HC.zoom=clamp(HC.zoom*Math.exp(delta),0.66,2.25); }
 
 function setHookPanel(panel){
   G.hookPanel=panel;
@@ -80,9 +81,9 @@ cv.addEventListener('pointerdown',e=>{ if(!V3.on) return; V3.drag={x:e.clientX,y
 cv.addEventListener('pointermove',e=>{ if(!V3.drag) return; const dx=e.clientX-V3.drag.x, dy=e.clientY-V3.drag.y; V3.drag={x:e.clientX,y:e.clientY};
   if(hookOn()){ adjustHookView(dx,dy); return; }
   if(V3.mode==='pov'){ V3.yawOff=clamp(V3.yawOff-dx*0.004,-2.6,2.6); V3.pitchOff=clamp(V3.pitchOff-dy*0.004,-1.0,0.9); }
-  else { V3.orbit.az-=dx*0.006; V3.orbit.el=clamp(V3.orbit.el+dy*0.005,0.08,1.35); } });
+  else { HC.mine=S.state==='tire'; V3.orbit.az-=dx*0.006; V3.orbit.el=clamp(V3.orbit.el+dy*0.005,0.08,1.35); } });
 const endDrag=()=>{ V3.drag=null; }; cv.addEventListener('pointerup',endDrag); cv.addEventListener('pointercancel',endDrag); cv.addEventListener('lostpointercapture',endDrag);
-cv.addEventListener('dblclick',()=>{ if(hookOn()){ resetHookView(); return; } V3.yawOff=0; V3.pitchOff=0; V3.orbit={az:-2.2,el:0.42,r:13}; });
-cv.addEventListener('wheel',e=>{ if(hookOn()){ e.preventDefault(); zoomHookView(clamp(e.deltaY,-180,180)*0.0015); return; } if(V3.mode!=='chase') return; e.preventDefault(); V3.orbit.r=clamp(V3.orbit.r*Math.exp(e.deltaY*0.001),4,30); },{passive:false});
+cv.addEventListener('dblclick',()=>{ if(hookOn()){ resetHookView(); return; } HC.mine=false; V3.yawOff=0; V3.pitchOff=0; V3.orbit={az:-2.2,el:0.42,r:13}; });
+cv.addEventListener('wheel',e=>{ if(hookOn()){ e.preventDefault(); zoomHookView(clamp(e.deltaY,-180,180)*0.0015); return; } if(V3.mode!=='chase') return; e.preventDefault(); HC.mine=S.state==='tire'; V3.orbit.r=clamp(V3.orbit.r*Math.exp(e.deltaY*0.001),4,30); },{passive:false});
 
 export { VIEWS, VNAME, setView, HOOK_ANGLES, HOOK_ORBITS, HC, resetHookView, setHookAngle, cycleView, adjustHookView, zoomHookView, setHookPanel, endDrag };

@@ -24,13 +24,13 @@ function mergeDispose(gs) {
   for (const g of gs) g.dispose();
   return m;
 }
-function vox(list) {
+export function vox(list) {
   return mergeDispose(list.map(([w, h, d, x, y, z, c]) => paintGeo(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c)));
 }
 function plainBoxes(list) {
   return mergeDispose(list.map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)));
 }
-function paintable(list, paintMat) {
+export function paintable(list, paintMat) {
   const out = new THREE.Group();
   const base = list.filter(b => b[6] !== 'P'), body = list.filter(b => b[6] === 'P');
   if (base.length) {

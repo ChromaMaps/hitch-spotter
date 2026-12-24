@@ -13,7 +13,7 @@ import { makeTrailer } from './art/trailer.js';
 import { makeWorker } from './art/worker.js';
 import { cone, makeYard } from './yard.js';
 import { makeTireRig } from './tire3d.js';
-import { guideCamera } from './guide.js';
+import { guideCamera, guideLeft } from './guide.js';
 import { PAL } from './art/kit.js';
 import { emit } from '../sim/events.js';
 import { S } from '../sim/state.js';
@@ -142,7 +142,7 @@ const bayEdge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
   new THREE.Vector3(1.6, 0.045, 3.2), new THREE.Vector3(-1.6, 0.045, 3.2),
 ]), bayEdgeMat);
 towBay.add(bayEdge);
-for (const [cx, cz] of [[-1.6, -3.2], [1.6, -3.2], [-1.6, 3.2], [1.6, 3.2]]) { const c = cone(); c.position.set(cx, 0, cz); towBay.add(c); }
+const bayCones = [0, 1, 2, 3].map(() => { const c = cone(), g = new THREE.Group(); c.scale.setScalar(1.25); g.add(c); g.userData.fall = 0; g.visible = false; scene.add(g); return g; }), _fall = new THREE.Vector3();
 
 // ---------- pose from the sim ----------
 const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
@@ -161,10 +161,15 @@ function poseScene(dt, kind) {
   const ends = (hookOn() || towOn) ? { D: tk2tr(LOOP.D, g.tz), P: tk2tr(LOOP.P, g.tz), S: tk2tr(SOCKET, g.tz), S2: tk2tr([SOCKET[0] - 0.12, SOCKET[1], SOCKET[2]], g.tz) } : null;
   const th = towOn ? { ...S.hook, L: 0.13, latched: true, pinned: true, stowed: true, chainD: 'P', chainP: 'D', cord: true } : S.hook;
   const tg = towOn ? { ...g, d: 0.10, foot: 0.22, tz: 0 } : g;
-  const was = { ...trailer.M }, snap = !hookOn() || S.hook !== hookShown; hookShown = S.hook;                 // a new hookup starts from rest, without playing the old one backwards
+  const was = { ...trailer.M }, snap = !hookOn() || S.hook !== hookShown || skip > 0; if (skip) skip--; hookShown = S.hook;                 // a new hookup starts from rest, without playing the old one backwards
   trailer.update(th, tg, ends, lamp, dt, snap); trailer.tint(guideKey === 'hook:chains' && S.easy && !snap ? 1 : 0, dt);
   if (!snap) for (const [k, at, s] of [['latch', 0.8, 'latch'], ['pin', 0.16, 'nut'], ['pin', 0.78, 'pin'], ['stow', 0.95, 'clunk'], ['chainD', 0.16, 'chain'], ['chainD', 0.97, 'latch'], ['chainP', 0.16, 'chain'], ['chainP', 0.97, 'latch'], ['cord', 0.95, 'plug']]) if ((was[k] < at) !== (trailer.M[k] < at)) emit('sound', s);
   towBay.visible = towOn;
+  bayCones.forEach((g, i) => {
+    g.visible = towOn; const c = towOn && S.tow.cones[i]; if (!c) return;
+    g.userData.fall = c.hit ? Math.min(1, g.userData.fall + dt * 4) : 0; const f = g.userData.fall;       // a cone you hit is knocked over and pushed aside
+    g.position.set(c.x + (c.fall ? c.fall[0] * f * 0.45 : 0), f * 0.14, c.y + (c.fall ? c.fall[1] * f * 0.45 : 0)); g.quaternion.identity(); if (f) g.quaternion.setFromAxisAngle(_fall.set(c.fall[1], 0, -c.fall[0]), f * 1.5);
+  });
   if (towOn) {
     const bay = S.tow.bay;
     towBay.position.set(bay.x, 0, bay.y);
@@ -178,7 +183,7 @@ function poseScene(dt, kind) {
   const beside = (x, y, th) => { const c = Math.cos(tk.th), s = Math.sin(tk.th); return { x: tk.x + x * c - y * s, y: tk.y + x * s + y * c, th: tk.th + th }; };   // a place in the parked truck's frame
   if (start) sp = beside(-1.85, -2.75, -0.35); else if (hookOn()) sp = beside(-2.6, 2.3, 0.7 - Math.PI / 2 - 0.9); else if (S.state === 'tire') sp = beside(1.7, -1.9, 2.1);
   spotter.root.position.set(sp.x, 0, sp.y); spotter.root.rotation.y = -sp.th;
-  spotter.root.visible = kind !== 'pov' && S.state !== 'tow' && !(hookOn() && !/lights|done/.test(guideKey)) && !(S.state === 'tire' && guideKey !== 'tire:done');   // out of the way of close-ups
+  spotter.root.visible = kind !== 'pov' && S.state !== 'tow' && !(hookOn() && !/lights|done/.test(guideKey)) && S.state !== 'tire';   // out of the way of close-ups
   driver.root.visible = kind !== 'cab' && S.state !== 'tire';
   trailer.root.visible = S.state !== 'tire';
   spotter.update(dt, sig, t);
@@ -196,20 +201,26 @@ function poseScene(dt, kind) {
     approachRing.material.opacity = locked ? 0.96 : 0.45 + (1 - frac) * 0.42;
   }
   const fx = Math.cos(tk.th), fz = Math.sin(tk.th), near = hookOn() || S.state === 'tire';
-  if (S.state === 'tire') { const far = guideKey === 'tire:chock'; yard.aim(dt, far ? 3.7 : 0.1, 0.3, far ? 0.9 : -1, 0, fx, fz, far ? -1 : 1); } else if (near) yard.aim(dt, tr.x, 0.4, tr.y, 0, fx, fz, guideKey === 'hook:stow' && kind === 'guide' ? -1 : 1, kind === 'top');
+  if (S.state === 'tire') { const far = camera.position.z > 0.6; yard.aim(dt, far ? 3.7 : 0.1, 0.3, far ? 0.9 : -1, 0, fx, fz, far ? -1 : 1); } else if (near) yard.aim(dt, tr.x, 0.4, tr.y, 0, fx, fz, guideKey === 'hook:stow' && kind === 'guide' ? -1 : 1, kind === 'top');
   else yard.aim(dt, (tk.x * 1.1 + tr.x) / 2.1, 0.4, (tk.y * 1.1 + tr.y) / 2.1, start ? 0.12 : 1, 0, -1, 1, kind === 'top');
 }
 
 // where the truck ends up when it is lined up: the frame the guided camera works in
 function parked() { const t = S.tr; return S.state === 'tire' ? { x: 0, y: 0, th: 0 } : { x: t.x + TK.ball * Math.cos(t.ph), y: t.y + TK.ball * Math.sin(t.ph), th: t.ph }; }
-let guideKey = 'start', hookShown = null;
+let guideKey = 'start', hookShown = null, skip = 0, guideJob = null, guideLast = '', want = '';
+const HOOK_VIEW = { seated: 'jack', weight: 'jack', liftTest: 'jack', latched: 'latch', pinned: 'pin', stowed: 'stow', chains: 'chains', inspected: 'inspect', cord: 'cord', lights: 'lights' };
 function pickGuide() {
   if (!G.started) return 'start';
-  if (S.state === 'tire') return 'tire:' + (S.easy || tire.playing() || S.tire.lowered ? tire.playing() || tireNextStep()?.k || 'done' : tireNextStep() ? 'all' : 'done');
-  if (hookOn()) {
-    if (S.hook.lightT >= 0) return 'hook:lights'; if (S.state === 'hooked') return 'hook:done'; if (S.hook.sel) return 'hook:chains'; if (!S.easy && !trailer.playing(S.hook)) return 'hook:all';
-    const n = trailer.playing(S.hook) || (S.hook.then ? S.hook.then === 'stow' ? 'stowed' : 'liftTest' : STEPS.find(s => s.req && !stepDone(s.k))?.k);          // stay on a move until it has finished
-    return 'hook:' + ({ seated: 'jack', weight: 'jack', liftTest: 'jack', latched: 'latch', pinned: 'pin', stowed: 'stow', chains: 'chains', inspected: 'inspect', cord: 'cord', lights: 'lights' }[n] || 'done');
+  const isTire = S.state === 'tire', h = S.hook;
+  if (isTire || hookOn()) {
+    const job = isTire ? S.tire : h; if (job !== guideJob) { guideJob = job; guideLast = want = ''; }
+    if (isTire && HC.tire !== 'close') return 'tire:v-' + HC.tire;
+    if (!S.easy) return isTire ? 'tire:all' : 'hook:all';                                              // Normal: one view of the whole job
+    const next = isTire ? tireNextStep()?.k : STEPS.find(s => !stepDone(s.k))?.k;
+    const now = isTire ? tire.playing() : h.lightT >= 0 ? 'lights' : trailer.playing(h) || (h.goal != null || h.then ? h.then === 'stow' ? 'stowed' : h.then ? 'liftTest' : next : '');
+    if (now) want = '';
+    guideLast = now || want || guideLast || next || 'all';                                             // when a step ends the view stays; it moves when the next one starts
+    return isTire ? 'tire:' + guideLast : 'hook:' + (HOOK_VIEW[guideLast] || 'all');
   }
   return 'spot';
 }
@@ -243,7 +254,7 @@ function spotterSignal() {
 // ---------- cameras ----------
 // glances in the driver's seat, yaw + to the left of straight ahead
 // a mirror glance also narrows the view, the way your eyes settle on the mirror
-const GLANCE = { dash: { yaw: -.42, pitch: -.2, fov: 58 }, left: { yaw: .73, pitch: .02, fov: 30 }, right: { yaw: -1.11, pitch: .01, fov: 30 }, rear: { yaw: -2.62, pitch: -.16, fov: 66 } };
+const GLANCE = { both: { yaw: 0, pitch: -.13, fov: 62 }, dash: { yaw: -.42, pitch: -.2, fov: 58 }, left: { yaw: .73, pitch: .02, fov: 30 }, right: { yaw: -1.11, pitch: .01, fov: 30 }, rear: { yaw: -2.62, pitch: -.16, fov: 66 } };
 const cab = { yaw: 0, pitch: 0, lean: 0, fov: 66 };
 const _v = new THREE.Vector3(), _qa = new THREE.Quaternion(), _ea = new THREE.Euler(0, 0, 0, 'YXZ');
 function cabCamera(dt, mode) {
@@ -315,6 +326,31 @@ const hudC = document.createElement('canvas'); hudC.width = 640; hudC.height = 3
 const hudT = new THREE.CanvasTexture(hudC); hudT.colorSpace = THREE.SRGBColorSpace;
 MIR.backHud.material.map = hudT; MIR.backHud.material.needsUpdate = true;
 let tick = 0;
+// ---------- the two tow mirrors, large, over the windshield (Tow mode) ----------
+const mirScene = new THREE.Scene(), mirCam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10);
+const glassPart = (w, h) => { const rt = makeRT(w, h); rt.samples = 4; const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: rt.texture })); m.position.z = 1; mirScene.add(m); return { rt, m, aspect: w / h }; };
+const panels = {}; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#0c1015', toneMapped: false })); mirScene.add(c); panels[s] = { flat: glassPart(640, 560), wide: glassPart(640, 256), c }; }
+function roundRect(x, y, w, h, r) {                                          // with picture coordinates across the whole rectangle
+  const p = new THREE.Shape(); p.moveTo(x + r, y); p.lineTo(x + w - r, y); p.quadraticCurveTo(x + w, y, x + w, y + r); p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  p.lineTo(x + r, y + h); p.quadraticCurveTo(x, y + h, x, y + h - r); p.lineTo(x, y + r); p.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ShapeGeometry(p, 8), a = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < a.count; i++) u.setXY(i, (a.getX(i) - x) / w, (a.getY(i) - y) / h); return g;
+}
+let mirKey = '';
+function drawMirrorPanels(w, h) {
+  const x0 = free.left + 12, x1 = w - free.right - 12, top = free.top + 6, bot = h - free.bottom - 14, key = [w, h, x0, x1, top, bot].join();
+  if (key !== mirKey) {
+    mirKey = key; const PH = Math.min(bot - top, (x1 - x0) * 0.46 / 0.8), PW = PH * 0.8, b = Math.max(5, PH * 0.016), gw = PW - 2 * b, wideH = gw * 256 / 640, flatH = PH - 3 * b - wideH;
+    mirCam.right = w; mirCam.top = h; mirCam.updateProjectionMatrix();
+    for (const s of [-1, 1]) {
+      const P = panels[s], x = s < 0 ? x0 : x1 - PW, y = h - top - PH, swap = (m, g) => { m.geometry.dispose(); m.geometry = g; };
+      swap(P.c, roundRect(x, y, PW, PH, PH * 0.05)); swap(P.wide.m, roundRect(x + b, y + b, gw, wideH, PH * 0.03)); swap(P.flat.m, roundRect(x + b, y + 2 * b + wideH, gw, flatH, PH * 0.035));
+      P.flat.aspect = gw / flatH;
+    }
+  }
+  const watch = S.easy && S.state === 'tow' && !S.tow.done ? S.tow.coach?.more : '';
+  for (const s of [-1, 1]) panels[s].c.material.color.set(watch === (s < 0 ? 'left' : 'right') ? '#d6f04a' : '#0c1015');
+  renderer.autoClear = false; renderer.clearDepth(); renderer.render(mirScene, mirCam); renderer.autoClear = true;
+}
 function snap(lx, ly, lz, rx, ry, fov, aspect, rt) {
   vCam.fov = fov; vCam.aspect = aspect; vCam.updateProjectionMatrix();
   _v.set(lx, ly, lz); truck.root.localToWorld(_v); vCam.position.copy(_v);
@@ -327,8 +363,15 @@ function renderMirrors() {
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = false;
   if (tick & 1) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
   // tow mirrors look along the truck flank and slightly back toward the trailer + spotter
-  snap(2.83, 1.78, -1.20, -.08, Math.PI / 2 - .12, 50, 2 / 3, RT.left);
-  snap(2.83, 1.78, 1.20, -.08, Math.PI / 2 + .12, 50, 2 / 3, RT.right);
+  if (G.drivePerspective === 'both') {
+    for (const s of [-1, 1]) {                                                 // both tow mirrors at once: flat glass on top, wide-angle glass below
+      const p = panels[s]; snap(2.83, 1.80, s * 1.22, -.1, Math.PI / 2 + s * .15, 31, p.flat.aspect, p.flat.rt);
+      if (!p.drawn || (tick & 1) === (s > 0 ? 1 : 0)) p.drawn = true, snap(2.83, 1.64, s * 1.22, -.24, Math.PI / 2 + s * .34, 58, p.wide.aspect, p.wide.rt);
+    }
+  } else {
+    snap(2.83, 1.78, -1.20, -.08, Math.PI / 2 - .12, 50, 2 / 3, RT.left);
+    snap(2.83, 1.78, 1.20, -.08, Math.PI / 2 + .12, 50, 2 / 3, RT.right);
+  }
   vCam.fov = BACKCAM.fov; vCam.aspect = 16 / 9; vCam.updateProjectionMatrix(); poseBackCam(vCam); vCam.updateMatrixWorld();
   renderer.setRenderTarget(RT.back); renderer.render(scene, vCam);
   drawGuides(hud, 640, 360, vCam, true); hudT.needsUpdate = true;
@@ -404,8 +447,8 @@ function drawGuides(g, w, h, cam, mirror, clear = true) {
     const col = S.tow.jackknife ? '#ff5446' : S.tow.warn ? '#f4b63a' : '#46f5a8';
     g.fillStyle = 'rgba(7,12,18,.78)'; g.fillRect(0, 0, w, 30 * s);
     g.fillStyle = col; g.beginPath(); g.arc(16 * s, 15 * s, 5 * s, 0, 7); g.fill();
-    g.font = `700 ${14 * s}px system-ui`; g.fillStyle = '#eef5f8'; g.textAlign = 'left'; g.fillText('TOW MODE · TRAILER HITCH', 28 * s, 20 * s);
-    g.textAlign = 'right'; g.fillStyle = col; g.fillText(`γ ${Math.abs(gDeg)}° ${Math.abs(gDeg) < 2 ? '' : gDeg > 0 ? 'R' : 'L'}`, w - 12 * s, 20 * s);
+    g.font = `700 ${14 * s}px system-ui`; g.fillStyle = '#eef5f8'; g.textAlign = 'left'; g.fillText('REAR CAMERA · HITCH', 28 * s, 20 * s);
+    g.textAlign = 'right'; g.fillStyle = col; g.fillText(`TRAILER ${Math.abs(gDeg)}°`, w - 12 * s, 20 * s);
     // live top-down articulation mini-arc at bottom center
     const ax = w / 2, ay = h - 18 * s, ar = 42 * s;
     g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 4 * s;
@@ -433,7 +476,7 @@ function keepPace() {
 }
 function viewKind() {
   if (S.state === 'tire' || !G.started) return 'guide';
-  if (driveActive()) { const p = G.drivePerspective; return ['dash', 'left', 'right', 'rear'].includes(p) ? 'cab' : p === 'full' ? 'full' : 'chase'; }
+  if (driveActive()) { const p = G.drivePerspective; return ['both', 'dash', 'left', 'right', 'rear'].includes(p) ? 'cab' : p === 'full' ? 'full' : 'chase'; }
   if (hookOn()) return HC.angle === 'top' ? 'top' : HC.angle === 'pov' ? 'pov' : HC.angle === 'close' ? 'guide' : 'hookorbit';
   return V3.mode === 'top' ? 'top' : V3.mode === 'pov' ? 'pov' : 'guide';
 }
@@ -479,6 +522,7 @@ function render(dt) {
   e[8] = -(centreX / w * 2 - 1); if (centreY != null) e[9] = centreY / h * 2 - 1;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   renderer.render(scene, camera);
+  if (kind === 'cab' && G.drivePerspective === 'both') drawMirrorPanels(w, h);
 }
 // 2D overlay on the classic canvas (cx in CSS pixels)
 let showAI = true;
@@ -508,6 +552,10 @@ function hotspotScreen(s) {
 }
 
 export const WORLD = { ready: true, debugCam: null, render, overlay, hotspotScreen, AI, scene, camera, renderer, truck, spotter,
-  tire, trailer, free, get kind() { return kind; }, get guideKey() { return guideKey; }, get cue() { return showAI && S.state === 'run' ? AI : null; }, toggleAI() { showAI = !showAI; return showAI; },
+  tire, trailer, free,
+  /** Point the guided camera at a step before it plays. */
+  focus(k) { want = k; guideKey = pickGuide(); }, arrived: () => kind !== 'guide' || HC.mine || guideLeft() < 0.1,
+  /** Finish the move that is playing. */
+  skipMoves() { skip = 4; tire.skip(); }, get kind() { return kind; }, get guideKey() { return guideKey; }, get cue() { return showAI && S.state === 'run' ? AI : null; }, toggleAI() { showAI = !showAI; return showAI; },
   /** world point (y up) to CSS pixels, or null when behind the camera */
   screen: (x, y, z) => project(camera, x, y, z, innerWidth, innerHeight, false) };

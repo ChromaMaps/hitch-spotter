@@ -5,6 +5,7 @@
 // truck, +Y up, +Z right. The tongue drops about the axle as the jack is cranked, as in the sim.
 import * as THREE from 'three';
 import { mat, ownMat, PAL, rbox, tube, wheel, shadows, beam, plate, sidePlate, profile, circle, hex, wire } from './kit.js';
+import { makeArgo } from './argo.js';
 import { TR } from '../../sim/constants.js';
 
 const AXLE = TR.axle;            // -3.75
@@ -40,7 +41,6 @@ export function makeTrailer() {
   for (let i = 0; i < 8; i++) body.add(rbox(-5.5, -1.32, 0.5, 0.58, -1 + i * 0.25 + 0.005, -0.75 + i * 0.25 - 0.005, i % 2 ? W2 : W1, 0.012));
   for (const z of [-0.96, 0.96]) body.add(rbox(-5.5, -1.36, 0.58, 0.82, z - 0.04, z + 0.04, S1, 0.02));
   body.add(rbox(-1.4, -1.32, 0.58, 1.0, -1.0, 1.0, S1, 0.02));                                    // front rail
-  body.add(rbox(-2.0, -1.44, 0.6, 1.0, -0.8, 0.8, mat('#46525f', { rough: 0.55, metal: 0.2 }), 0.04)); // toolbox
   const gate = new THREE.Group(); gate.position.set(-5.5, 0.6, 0); body.add(gate);                  // ramp gate
   gate.add(rbox(-0.07, 0, 0, 0.78, -0.98, 0.98, mat('#7f8b97', { rough: 0.5, metal: 0.3 }), 0.02));
   for (let i = 0; i < 6; i++) gate.add(rbox(-0.075, -0.06, 0.06 + i * 0.13, 0.08 + i * 0.13, -0.95, 0.95, S2, 0.005));
@@ -139,16 +139,11 @@ export function makeTrailer() {
   for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.0035, 6, 20), BLK); r.rotation.y = Math.PI / 2; r.position.x = -0.03 - i * 0.012; plug.add(r); }
   { const boot = at(new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.024, 0.05, 16), BLK), -0.095, 0, 0); boot.rotation.z = Math.PI / 2; plug.add(boot); }
   plug.add(tube([0.001, 0, 0], [-0.004, 0, 0], 0.022, mat('#8a6b2c', { rough: 0.4, metal: 0.6 }), 16));   // blades
-  // ---- ATV strapped on the deck ----
-  const atv = new THREE.Group(); atv.position.set(-3.8, 0.58, 0); body.add(atv);
-  const A = mat(PAL.atv, { rough: 0.45, metal: 0.1 });
-  for (const [x, z] of [[-0.72, -0.52], [-0.72, 0.52], [0.72, -0.52], [0.72, 0.52]]) { const w = wheel(0.27, 0.22, '#6b7176'); w.position.set(x, 0.27, z); if (z < 0) w.rotation.y = Math.PI; atv.add(w); }
-  atv.add(rbox(-0.9, 0.9, 0.3, 0.62, -0.4, 0.4, A, 0.12));
-  atv.add(rbox(-0.55, 0.15, 0.6, 0.74, -0.22, 0.22, mat(PAL.trim, { rough: 0.8 }), 0.06));          // seat
-  atv.add(rbox(0.35, 0.95, 0.58, 0.66, -0.5, 0.5, mat(PAL.trim), 0.03)); atv.add(rbox(-1.0, -0.4, 0.58, 0.66, -0.5, 0.5, mat(PAL.trim), 0.03)); // racks
-  atv.add(tube([0.45, 0.62, 0], [0.4, 0.88, 0], 0.025, mat(PAL.trim))); atv.add(tube([0.4, 0.88, -0.36], [0.4, 0.88, 0.36], 0.018, mat(PAL.trim)));
-  for (const z of [-0.18, 0.18]) atv.add(rbox(0.88, 0.92, 0.48, 0.56, z - 0.06, z + 0.06, mat('#fff2b8', { rough: 0.2, emissive: '#2a271a' }), 0.02));
-  for (const x of [-0.55, 0.55]) atv.add(tube([x, 0.62, -0.45], [x, 0.0, -0.95], 0.008, mat('#d9a62e'))), atv.add(tube([x, 0.62, 0.45], [x, 0.0, 0.95], 0.008, mat('#d9a62e')));  // ratchet straps
+  // ---- the Argo, strapped down with its tracks chocked ----
+  const argo = makeArgo(); argo.position.set(-3.55, 0.58, 0); body.add(argo);
+  const strapMat = mat('#f2c300', { rough: 0.7 });
+  for (const x of [-4.95, -2.15]) for (const z of [-1, 1]) { body.add(beam([x, 0.84, z * 0.95], [x + (x < -3 ? 0.28 : -0.28), 1.56, z * 0.9], 0.012, 0.05, strapMat, 0.002)); body.add(rbox(x - 0.05, x + 0.05, 0.98, 1.06, z * 0.93, z * 0.99, S1, 0.008)); }
+  for (const x of [-5.08, -2.02]) for (const z of [-1, 1]) body.add(rbox(x - 0.06, x + 0.06, 0.58, 0.68, z * 0.52, z * 0.92, mat('#1f2326', { rough: 0.9 }), 0.02));
   shadows(root);
 
   // ---- chains and cord: built from the sim each frame (they hang from the tongue to the truck) ----

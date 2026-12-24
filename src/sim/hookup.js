@@ -42,6 +42,8 @@ function jackStep(dt){
   if(g.weight&&!was.weight) hlog('ok','The truck has taken the weight.');
   if(h.goal==null&&h.then){ const next=h.then; h.then=null; applyHookAction(next); }
 }
+/** Jump the jack to where it is heading, with whatever follows it. */
+function hookSkip(){ for(let i=0;i<2000&&S.hook.goal!=null;i++) jackStep(0.05); }
 const jackTo=L=>{ const h=S.hook; h.crank=0; h.from=h.L; h.goal=L; };
 /** Undo the last thing done: put the current step back to its start, or reopen the step before it. Never counts as a mistake. */
 function hookBack(){
@@ -175,4 +177,4 @@ function hotspots(){
 }
 // First-person hookup rig. The keyboard and existing buttons still own input.
 
-export { hookBack, hookGeom, hookOn, lampOn, hlog, mistake, resetLightCheck, crankStep, act, applyHookAction, stepDone, hotspots };
+export { hookSkip, hookBack, hookGeom, hookOn, lampOn, hlog, mistake, resetLightCheck, crankStep, act, applyHookAction, stepDone, hotspots };

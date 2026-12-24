@@ -7,8 +7,8 @@ Training simulator for field crews: spot a truck back to a trailer, drive it you
 - **Spot the truck:** signal the driver with webcam hand signals (beckon, slow, stop), the deck or the keyboard. The driver reacts 0.5 s later.
 - **Drive it yourself:** back the pickup to the trailer from the driver's seat with live mirrors, a rear camera on the dash, and an AI spotter in the left mirror. Optional webcam head tracking lets you look around the cab.
 - **Hook up the trailer:** jack, latch, pin, lift test, stow, cross the chains, receiver pin, cord, light check. Out-of-order steps and pinch points are logged as mistakes.
-- **Back the trailer:** reverse a coupled trailer into a bay, straight or at 90 degrees.
-- **Change a tire:** with the kit stored in a Chevrolet or Ford pickup: screw jack, handle, wheel wrench and wheel blocks.
+- **Back the trailer:** straight back, or 90 degrees into a bay on the driver's side or the blind side, using two large live tow mirrors. In Easy a coach teaches the mirror rule and lights the keys to press. Cones you hit are counted.
+- **Change a tire:** with the kit stored in a Chevrolet or Ford pickup: screw jack, handle, wheel wrench and wheel blocks. One button per step, six camera angles, and Skip.
 
 **Easy** shows each step. **Normal** hides the steps and counts mistakes.
 
