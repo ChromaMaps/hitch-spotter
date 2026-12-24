@@ -244,7 +244,7 @@ function aiSpotter() {
   if (Math.abs(o.lat) > latN && o.lon > 0.3) { AI.sig = o.lat > 0 ? 'left' : 'right'; AI.why = `Hitch ${o.lat > 0 ? 'left' : 'right'}: ${Math.round(Math.abs(o.lat) * 100)} cm off line.`; return; }
   if (o.d > 2.5) { AI.sig = 'back'; AI.why = `Come back. ${o.d.toFixed(1)} m to go.`; return; }
   AI.sig = o.lon > 0.07 ? 'slow' : 'stop';
-  AI.why = o.lon > 0.35 ? `Slow. ${Math.round(o.lon * 100)} cm to go.` : `Easy. ${Math.round(o.lon * 100)} cm. Creep and stop.`;
+  AI.why = o.lon > 0.35 ? `Slow. ${o.lon >= 1 ? `${o.lon.toFixed(1)} m` : `${Math.round(o.lon * 100)} cm`} to go.` : `Easy. ${Math.round(o.lon * 100)} cm. Creep and stop.`;
 }
 function spotterSignal() {
   if (driveActive()) return AI.sig;
@@ -326,7 +326,8 @@ const hudC = document.createElement('canvas'); hudC.width = 640; hudC.height = 3
 const hudT = new THREE.CanvasTexture(hudC); hudT.colorSpace = THREE.SRGBColorSpace;
 MIR.backHud.material.map = hudT; MIR.backHud.material.needsUpdate = true;
 let tick = 0;
-// ---------- the two tow mirrors, large, over the windshield (Tow mode) ----------
+// ---------- the tow mirrors, large, over the windshield: both of them, or the one you turned to ----------
+const sides = () => ({ both: [-1, 1], left: [-1], right: [1] })[G.drivePerspective] || [];
 const mirScene = new THREE.Scene(), mirCam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10);
 const glassPart = (w, h) => { const rt = makeRT(w, h); rt.samples = 4; const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: rt.texture })); m.position.z = 1; mirScene.add(m); return { rt, m, aspect: w / h }; };
 const panels = {}; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#0c1015', toneMapped: false })); mirScene.add(c); panels[s] = { flat: glassPart(640, 560), wide: glassPart(640, 256), c }; }
@@ -337,18 +338,19 @@ function roundRect(x, y, w, h, r) {                                          // 
 }
 let mirKey = '';
 function drawMirrorPanels(w, h) {
-  const x0 = free.left + 12, x1 = w - free.right - 12, top = free.top + 6, bot = h - free.bottom - 14, key = [w, h, x0, x1, top, bot].join();
+  const x0 = free.left + 12, x1 = w - free.right - 12, top = free.top + 6, bot = h - free.bottom - 14, on = sides(), one = on.length === 1, key = [w, h, x0, x1, top, bot, on].join();
   if (key !== mirKey) {
-    mirKey = key; const PH = Math.min(bot - top, (x1 - x0) * 0.46 / 0.8), PW = PH * 0.8, b = Math.max(5, PH * 0.016), gw = PW - 2 * b, wideH = gw * 256 / 640, flatH = PH - 3 * b - wideH;
+    mirKey = key; const PH = Math.min(bot - top, one ? x1 - x0 : (x1 - x0) * 0.46 / 0.8), PW = one ? PH : PH * 0.8, b = Math.max(5, PH * 0.016), gw = PW - 2 * b, wideH = gw * 256 / 640, flatH = PH - 3 * b - wideH;
     mirCam.right = w; mirCam.top = h; mirCam.updateProjectionMatrix();
-    for (const s of [-1, 1]) {
-      const P = panels[s], x = s < 0 ? x0 : x1 - PW, y = h - top - PH, swap = (m, g) => { m.geometry.dispose(); m.geometry = g; };
+    for (const s of on) {
+      const P = panels[s], x = one ? (x0 + x1 - PW) / 2 : s < 0 ? x0 : x1 - PW, y = h - top - PH, swap = (m, g) => { m.geometry.dispose(); m.geometry = g; };
       swap(P.c, roundRect(x, y, PW, PH, PH * 0.05)); swap(P.wide.m, roundRect(x + b, y + b, gw, wideH, PH * 0.03)); swap(P.flat.m, roundRect(x + b, y + 2 * b + wideH, gw, flatH, PH * 0.035));
       P.flat.aspect = gw / flatH;
     }
   }
   const watch = S.easy && S.state === 'tow' && !S.tow.done ? S.tow.coach?.more : '';
-  for (const s of [-1, 1]) panels[s].c.material.color.set(watch === (s < 0 ? 'left' : 'right') ? '#d6f04a' : '#0c1015');
+  for (const s of [-1, 1]) { const P = panels[s]; P.c.visible = P.flat.m.visible = P.wide.m.visible = on.includes(s); }
+  for (const s of on) panels[s].c.material.color.set(watch === (s < 0 ? 'left' : 'right') ? '#d6f04a' : '#0c1015');
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(mirScene, mirCam); renderer.autoClear = true;
 }
 function snap(lx, ly, lz, rx, ry, fov, aspect, rt) {
@@ -363,8 +365,8 @@ function renderMirrors() {
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = false;
   if (tick & 1) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
   // tow mirrors look along the truck flank and slightly back toward the trailer + spotter
-  if (G.drivePerspective === 'both') {
-    for (const s of [-1, 1]) {                                                 // both tow mirrors at once: flat glass on top, wide-angle glass below
+  if (sides().length) {
+    for (const s of sides()) {                                                 // flat glass on top, wide-angle glass below
       const p = panels[s]; snap(2.83, 1.80, s * 1.22, -.1, Math.PI / 2 + s * .15, 31, p.flat.aspect, p.flat.rt);
       if (!p.drawn || (tick & 1) === (s > 0 ? 1 : 0)) p.drawn = true, snap(2.83, 1.64, s * 1.22, -.24, Math.PI / 2 + s * .34, 58, p.wide.aspect, p.wide.rt);
     }
@@ -522,7 +524,7 @@ function render(dt) {
   e[8] = -(centreX / w * 2 - 1); if (centreY != null) e[9] = centreY / h * 2 - 1;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   renderer.render(scene, camera);
-  if (kind === 'cab' && G.drivePerspective === 'both') drawMirrorPanels(w, h);
+  if (kind === 'cab' && sides().length) drawMirrorPanels(w, h);
 }
 // 2D overlay on the classic canvas (cx in CSS pixels)
 let showAI = true;

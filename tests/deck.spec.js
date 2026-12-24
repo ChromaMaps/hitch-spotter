@@ -112,12 +112,13 @@ test('tow opens on both mirrors, and steering toward the mirror that shows more 
   const errors = await open(page);
   await job(page, 'tow');
   expect(await S(page, () => window.__hitch.G.drivePerspective)).toBe('both');
-  await page.keyboard.down('ArrowDown'); await page.keyboard.down('ArrowLeft'); await simSteps(page, 40); await page.keyboard.up('ArrowLeft');
+  await page.keyboard.down('ArrowDown'); await page.keyboard.down('ArrowLeft'); await simSteps(page, 12); await page.keyboard.up('ArrowLeft'); await simSteps(page, 5);
+  const d = await S(page, () => window.__hitch.S.tk.d); await simSteps(page, 45);
+  expect(await S(page, () => window.__hitch.S.tk.d)).toBe(d); expect(d).toBeLessThan(-0.2);                              // the wheel stays where you leave it
   expect(await S(page, () => { const { tr } = window.__hitch.S; return tr.x - 5.5 * Math.cos(tr.ph); })).toBeLessThan(-0.2);   // steer left in reverse: the tail goes right (the rig faces +y, so right is -x)
   expect(await S(page, () => window.__hitch.S.tow.coach.more)).toBe('right');
-  await expect(page.locator('#scT')).toHaveText('Steer right');
   const a = await S(page, () => Math.abs(window.__hitch.S.tow.gamma));
-  await page.keyboard.down('ArrowRight'); await simSteps(page, 90); await page.keyboard.up('ArrowRight'); await page.keyboard.up('ArrowDown');
+  await page.keyboard.down('ArrowRight'); await simSteps(page, 95); await page.keyboard.up('ArrowRight'); await page.keyboard.up('ArrowDown');
   expect(await S(page, () => Math.abs(window.__hitch.S.tow.gamma))).toBeLessThan(a - 0.1);
   expect(errors).toEqual([]);
 });
@@ -127,8 +128,9 @@ test('tow: doing what the coach says parks the trailer in every bay without touc
   await job(page, 'tow');
   for (const sc of ['straight', 'alley', 'blind']) {
     await page.click(`#viewRow [data-v="s:${sc}"]`);
-    const r = await S(page, () => { const H = window.__hitch, s = H.S; let n = 0; for (; n < 2400 && !s.tow.done; n++) { const c = s.tow.coach || { dir: 'back', turn: '' }; window.__extSig = { back: c.dir === 'back', fwd: c.dir === 'ahead', stop: c.dir === 'stop', left: c.turn === 'left', right: c.turn === 'right' }; H.step(0.05); } window.__extSig = null; return { done: s.tow.done, hits: s.tow.cones.filter(c => c.hit).length }; });
-    expect(r, sc).toEqual({ done: true, hits: 0 });
+    const r = await S(page, () => { const H = window.__hitch, s = H.S; let n = 0, said = '', since = 0, short = 99; for (; n < 2400 && !s.tow.done; n++) { const c = s.tow.coach || { dir: 'back', turn: '' }; if (s.tow.coach && c.why !== said) { if (said && c.dir !== 'stop') short = Math.min(short, s.t - since); said = c.why; since = s.t; } window.__extSig = { back: c.dir === 'back', fwd: c.dir === 'ahead', stop: c.dir === 'stop', left: c.turn === 'left', right: c.turn === 'right' }; H.step(0.05); } window.__extSig = null; window.__short = short; return { done: s.tow.done, pulls: s.tow.pullUps, hits: s.tow.cones.filter(c => c.hit).length }; });
+    expect(r, sc).toEqual({ done: true, pulls: 0, hits: 0 });
+    expect(await S(page, () => window.__short), sc).toBeGreaterThan(2.4);                   // every message stays up long enough to read
   }
   await expect(page.locator('#scT')).toHaveText('Parked in the bay');
 });
@@ -138,6 +140,41 @@ test('tow: a cone you back over falls and is counted', async ({ page }) => {
   await job(page, 'tow');
   await S(page, () => { const H = window.__hitch, s = H.S; s.tk.x += 1; s.tr.x += 1; window.__extSig = { back: true }; for (let i = 0; i < 260; i++) H.step(0.05); window.__extSig = null; });
   expect(await S(page, () => window.__hitch.S.tow.cones.filter(c => c.hit).length)).toBeGreaterThan(0);
+  await expect(page.locator('#toast')).toContainText('Cone hit');
+});
+
+test('tow: a coach that is ignored for a while still gets the trailer in', async ({ page }) => {
+  await open(page);
+  await job(page, 'tow');
+  for (const [sc, bad] of [['alley', 'right'], ['blind', 'right'], ['straight', 'left']]) {
+    await page.click(`#viewRow [data-v="s:${sc}"]`);
+    expect(await page.evaluate(bad => { const H = window.__hitch, s = H.S; window.__extSig = { back: true, [bad]: true }; for (let i = 0; i < 100; i++) H.step(0.05); for (let n = 0; n < 4000 && !s.tow.done; n++) { const c = s.tow.coach; window.__extSig = { back: c.dir === 'back', fwd: c.dir === 'ahead', stop: c.dir === 'stop', left: c.turn === 'left', right: c.turn === 'right' }; H.step(0.05); } window.__extSig = null; return s.tow.done; }, bad), sc).toBe(true);
+  }
+});
+
+test('the edge of the yard stops the rig, says so, and lets it back in', async ({ page }) => {
+  await open(page);
+  await job(page, 'tow');
+  const go = sig => page.evaluate(sig => { window.__extSig = { [sig]: true }; for (let i = 0; i < 800; i++) window.__hitch.step(0.05); window.__extSig = null; return [window.__hitch.S.edge, window.__hitch.S.tk.v]; }, sig);
+  await page.click('#viewRow [data-v="s:straight"]');
+  await S(page, () => { window.__hitch.S.easy = false; window.__hitch.S.tow.bay.x = 90; });                                      // no bay in the way
+  expect(await go('back')).toEqual(['back', 0]);
+  await expect(page.locator('#scT')).toHaveText('Edge of the yard'); await expect(page.locator('#deckNext')).toHaveText('Start again');
+  await S(page, () => { window.__extSig = { fwd: true }; for (let i = 0; i < 60; i++) window.__hitch.step(0.05); window.__extSig = null; });
+  expect(await S(page, () => window.__hitch.S.edge)).toBe('');
+  await page.click('#jobNav [data-job=driver]');
+  expect(await go('fwd')).toEqual(['ahead', 0]);
+  await page.locator('#deckNext').dispatchEvent('click');
+  expect(await S(page, () => window.__hitch.S.edge)).toBe('');
+});
+
+test('Drive: contact is one line on the deck with a way to try again, no card', async ({ page }) => {
+  await open(page);
+  await job(page, 'driver');
+  await page.keyboard.down('ArrowDown'); await simSteps(page, 600); await page.keyboard.up('ArrowDown');
+  await expect(page.locator('#scT')).toHaveText('Contact'); await expect(page.locator('#result')).toBeHidden();
+  await page.locator('#deckNext').dispatchEvent('click');
+  expect(await S(page, () => window.__hitch.S.state)).toBe('run');
 });
 
 test('hand signals drive the truck the same way as the keys', async ({ page }) => {

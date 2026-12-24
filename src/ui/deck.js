@@ -247,15 +247,18 @@ function screen(m) {
     return [...n, s.title, live || s.why];
   }
   if (m === 'tow') {
-    const t = S.tow, a = Math.round(Math.abs(t.gamma) * 180 / Math.PI), k = towMetrics(), hits = t.cones.filter(c => c.hit).length, c = t.coach, other = { left: 'right', right: 'left' };
-    const n = [k.d.toFixed(1), 'm', `to the bay, trailer ${a < 2 ? 'straight' : `at ${a}°`}`];
-    if (t.done) { next = ['Again', () => enterTowMode(t.scenario)]; return [...n, 'Parked in the bay', `${t.pullUps} pull-up${t.pullUps === 1 ? '' : 's'}, ${hits ? `${hits} cone${hits > 1 ? 's' : ''} hit` : 'no cones hit'}, ${Math.round(k.angDeg)}° off straight.`, 'good']; }
+    const t = S.tow, a = Math.round(Math.abs(t.gamma) * 180 / Math.PI), k = towMetrics(), hits = t.cones.filter(c => c.hit).length, cones = `${hits} cone${hits > 1 ? 's' : ''} hit`, c = t.coach, other = { left: 'right', right: 'left' }, again = () => enterTowMode(t.scenario);
+    const n = [k.d.toFixed(1), 'm', `to the bay, ${hits ? cones : `trailer ${a < 2 ? 'straight' : `at ${a}°`}`}`];
+    if (t.done) { next = ['Again', again]; return [...n, 'Parked in the bay', `${t.pullUps} pull-up${t.pullUps === 1 ? '' : 's'}, ${hits ? cones : 'no cones hit'}, ${Math.round(k.angDeg)}° off straight.`, 'good']; }
     if (k.inside) return [...n, 'In the bay', `Hold still for ${Math.max(0, TOW_CFG.lockHold - t.lockHeld).toFixed(1)} s.`, 'good'];
+    if (S.edge) { next = ['Start again', again]; return [...n, 'Edge of the yard', S.edge === 'back' ? 'Pull ahead to get back in.' : 'Back up to get back in.', 'warn']; }
     if (t.jackknife) return [...n, 'Jackknife: pull ahead', 'Go forward until the trailer is straight behind you again.', 'bad'];
-    if (!S.easy || !c) return [...n, 'Back into the bay', t.warn ? 'Sharp angle. Pull ahead if it keeps growing.' : hits ? `${hits} cone${hits > 1 ? 's' : ''} hit.` : 'Watch both mirrors. Get out and look any time.', t.warn ? 'warn' : ''];
-    if (c.dir === 'ahead') return [...n, `Pull ahead${c.turn ? `, steer ${c.turn}` : ''}`, c.why === 'sharp' ? 'The angle is too sharp to fix in reverse. Straighten out first.' : 'Not lined up with the bay. Pull out straight and try again.', 'warn'];
-    if (!c.turn) return [...n, 'Come back, wheel straight', c.more ? `The trailer is turning. It shows in the ${c.more} mirror.` : 'Both mirrors show the same amount of trailer.'];
-    return [...n, `Steer ${c.turn}`, c.why === 'less' ? `The ${c.turn} mirror shows too much trailer. Turn the wheel toward that mirror.` : `This swings the back of the trailer to the ${other[c.turn]}, toward the bay.`];
+    if (!S.easy || !c) return [...n, 'Back into the bay', t.warn ? 'Sharp angle. Pull ahead if it keeps growing.' : 'Watch both mirrors. Get out and look any time.', t.warn ? 'warn' : ''];
+    if (c.lost) next = ['Start again', again];
+    if (c.dir === 'ahead') return [...n, `Pull ahead, wheel ${c.side || 'straight'}`, c.why === 'sharp' ? 'The angle is too sharp to fix in reverse. Straighten out first.' : 'This one will not reach the bay. Make room and try again.', 'warn'];
+    if (c.why === 'start') return [...n, `Start the turn: wheel ${c.side}`, `That swings the back of the trailer to the ${other[c.side]}, toward the bay.`];
+    if (c.why === 'follow') return [...n, c.side ? `Follow it in: wheel ${c.side}` : 'Follow it in', c.side ? `The ${c.side} mirror shows the trailer. Ease the wheel toward that mirror to hold the turn.` : 'Ease the wheel to hold the turn.'];
+    return [...n, 'Keep it straight', 'Small turns, toward the mirror that shows more trailer.'];
   }
   if (m === 'hookup') {
     const g = hookGeom(), h = S.hook, s = hookNow(), p = R.world.trailer.playing(h), done = HOOK.filter(q => stepDone(q.k) && q.k !== p).length;
@@ -269,7 +272,8 @@ function screen(m) {
   }
   const o = offset(), n = [...cmOr(o.d), 'ball to coupler'];
   if (m === 'driver' && S.state === 'parked') { const ok = S.result?.ok; next = ok ? ['Hook up', startHookup] : ['Keep driving', unpark]; return [...n, ok ? 'Lined up' : 'Not lined up yet', '', ok ? 'good' : 'warn']; }
-  if (S.state === 'crash') return [...n, 'Contact with the trailer', 'Press Restart to try again.', 'bad'];
+  if (S.state === 'crash') { if (m === 'driver') next = ['Try again', restart]; return [...n, 'Contact', m === 'driver' ? S.crash.replace('Signal stop', 'Brake') : 'Press Restart to try again.', 'bad']; }
+  if (S.edge && S.state === 'run') { next = ['Start again', restart]; return [...n, 'Edge of the yard', m === 'driver' ? S.edge === 'back' ? 'Pull ahead to get back in.' : 'Back up to get back in.' : 'Signal the other way to get back in.', 'warn']; }
   const cue = m === 'driver' && R.world.cue;
   if (cue && cue.sig !== 'none') return [...n, 'Spotter: ' + { back: 'come back', slow: 'slow', stop: 'stop', left: 'hitch left', right: 'hitch right', fwd: 'pull ahead' }[cue.sig], cue.why.replace(' — ', ' for '), cue.sig === 'stop' ? 'good' : ''];
   if (m === 'driver' && S.state === 'run') return [...n, 'Back up to the trailer', 'Watch the spotter in your left mirror.'];
@@ -312,6 +316,12 @@ export function deck() {
   if (st) return;
 
   const [n, u, l, t, p, tone] = screen(m); text($('scN'), n); text($('scU'), u); text($('scL'), l); text($('scT'), t); text($('scP'), p || ''); $('scr').className = tone || '';
+  const wg = $('wheel'), wheel = m === 'tow'; if (wg.hidden === wheel) wg.hidden = !wheel;
+  if (wheel) {                                                                                                       // where the wheel is, and in Easy where it should be
+    const aim = S.easy && !S.tow.done && !towMetrics().inside && !S.edge ? S.tow.coach?.aim : null, at = v => `${(50 + 50 * v / TK.maxSteer).toFixed(1)}%`;
+    $('wheelDot').style.left = at(S.tk.d); $('wheelMark').hidden = aim == null; if (aim != null) $('wheelMark').style.left = at(aim);
+    wg.classList.toggle('on', aim != null && !S.tow.coach.turn); text($('wheelTxt'), aim != null ? 'Keep the dot in the ring' : 'Wheel'); const deg = Math.round(S.tk.d / TK.maxSteer * 100); attr(wg, 'aria-label', `Steering wheel ${deg ? `${Math.abs(deg)}% ${deg > 0 ? 'right' : 'left'}` : 'straight'}`);
+  }
   const nb = $('deckNext'); nb.hidden = !next; if (next) { text(nb, next[0]); next = next[1]; }
   if (m === 'hookup' || m === 'tire') return stepDeck(J());
   const c = m === 'tow' && S.easy && !S.tow.done ? S.tow.coach : null;                                              // Easy: the keys to press are lit amber

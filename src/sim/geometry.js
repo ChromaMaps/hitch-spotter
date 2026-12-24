@@ -1,4 +1,4 @@
-import { SPOT, TK, TR, clamp } from './constants.js';
+import { SPOT, TK, TR, YARD, clamp } from './constants.js';
 import { hookOn } from './hookup.js';
 import { S } from './state.js';
 
@@ -7,6 +7,8 @@ const hd = th => [Math.cos(th), Math.sin(th)];
 function toWorld(o,th,lx,ly){ const c=Math.cos(th),s=Math.sin(th); return [o[0]+lx*c-ly*s, o[1]+lx*s+ly*c]; }
 function ballPos(tk=S.tk){ const h=hd(tk.th); return [tk.x-TK.ball*h[0], tk.y-TK.ball*h[1]]; }
 function truckPoly(tk=S.tk){ return [[-TK.ro,-TK.w/2],[TK.L+TK.fo,-TK.w/2],[TK.L+TK.fo,TK.w/2],[-TK.ro,TK.w/2]].map(p=>toWorld([tk.x,tk.y],tk.th,p[0],p[1])); }
+/** How far the outermost point is past the edge of the yard, in metres (minus = inside). */
+const yardOut = pts => Math.max(...pts.map(p=>Math.hypot(p[0]-YARD.x,p[1]-YARD.y)))-YARD.r;
 function trailerBox(){ const t=S.tr, f=-TR.tongue, b=f-TR.box; return [[f,-TR.w/2],[f,TR.w/2],[b,TR.w/2],[b,-TR.w/2]].map(p=>toWorld([t.x,t.y],t.ph,p[0],p[1])); }
 function aFrame(){ const t=S.tr; const c=toWorld([t.x,t.y],t.ph,.06,0); return [[c,toWorld([t.x,t.y],t.ph,-TR.tongue,-.9)],[c,toWorld([t.x,t.y],t.ph,-TR.tongue,.9)]]; }
 // ball offset from the coupler in the trailer frame: lon>0 = still short, lat>0 = ball right on screen
@@ -43,4 +45,4 @@ function spotterHit(){ const p=spotterPose(), T=truckPoly(); if(inPoly([p.x,p.y]
 function tk2tr(p,tz){ const w=toWorld([S.tk.x,S.tk.y],S.tk.th,p[0],p[1]), c=Math.cos(S.tr.ph), s=Math.sin(S.tr.ph), dx=w[0]-S.tr.x, dy=w[1]-S.tr.y;
   return [dx*c+dy*s, -dx*s+dy*c, p[2]+tz]; }
 
-export { hd, toWorld, ballPos, truckPoly, trailerBox, aFrame, offset, inPoly, segX, polyHit, collision, spotterPose, spotterHit, tk2tr };
+export { hd, toWorld, ballPos, truckPoly, yardOut, trailerBox, aFrame, offset, inPoly, segX, polyHit, collision, spotterPose, spotterHit, tk2tr };

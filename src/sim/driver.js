@@ -1,6 +1,6 @@
 import { emit } from './events.js';
 import { DRV, PASS, TK, clamp } from './constants.js';
-import { hd, offset } from './geometry.js';
+import { hd, offset, truckPoly, yardOut } from './geometry.js';
 import { G, S } from './state.js';
 
 // ================= DRIVER =================
@@ -19,8 +19,10 @@ function driverStep(dt){
   tk.v += clamp(vT-tk.v,-a*dt,a*dt);
   const dT = c.left&&!c.right ? -TK.maxSteer : c.right&&!c.left ? TK.maxSteer : 0;
   tk.d += clamp(dT-tk.d,-TK.steerRate*dt,TK.steerRate*dt);
-  const n=4, h=dt/n;
+  const from={...tk}, out0=yardOut(truckPoly(tk)), n=4, h=dt/n;
   for(let k=0;k<n;k++){ const u=hd(tk.th); tk.x+=tk.v*u[0]*h; tk.y+=tk.v*u[1]*h; tk.th+=tk.v*Math.tan(tk.d)/TK.L*h; }
+  const out=yardOut(truckPoly(tk));                                   // the edge of the yard: the truck stops, and only moves again the way it came
+  if(out>0&&out>out0){ if(!S.edge) emit('sound','thud'); S.edge=tk.v<0?'back':'ahead'; Object.assign(tk,from,{v:0,d:tk.d}); } else if(out<-0.25) S.edge='';
   const moving=Math.abs(tk.v)>.01;
   if(moving) S.wasMoving=true; else if(S.wasMoving){ S.wasMoving=false; S.stops++; }
   S.maxV=Math.max(S.maxV,-tk.v);

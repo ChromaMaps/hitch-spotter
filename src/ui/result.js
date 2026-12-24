@@ -10,7 +10,7 @@ import { startHookup } from './hookup.js';
 // ================= RESULT =================
 const cm = v => `${Math.round(Math.abs(v)*100)} cm`;
 function showResult(crash){
-  hideToast();
+  hideToast(); S.crash=crash||'';
   const o=offset(), el=$('result');
   if(crash){ el.style.borderLeftColor='var(--bad)'; $('resH').innerHTML='<span style="color:var(--bad)">Contact</span>'; $('resP').textContent=crash; $('resCont').style.display='none'; $('resHook').style.display='none'; }
   else{
@@ -32,7 +32,7 @@ function showResult(crash){
     $('resS').textContent=G.driveReview+' '+$('resS').textContent;
     if(!crash&&!S.result?.ok){$('resCont').textContent='Reposition'; $('resP').textContent='Reposition and try again. Press Reposition to keep driving.';}
   } else $('resCont').textContent='Signal again (reposition)';
-  if(G.driverMode&&!crash&&R.world){ el.style.display='none'; return; }                       // in the cab the deck says it in one line
+  if(G.driverMode&&R.world){ el.style.display='none'; return; }                       // in the cab the deck says it in one line
   el.style.display='block';
 }
 
