@@ -86,7 +86,7 @@ cv.addEventListener('pointerdown',e=>{ if(S.state!=='hookup') return; const s=hi
 cv.addEventListener('pointermove',e=>{ if(S.state!=='hookup'){ HOOK_UI.hover=null; return; } HOOK_UI.hover=hitHS(e); cv.style.cursor=HOOK_UI.hover?'pointer':''; });
 // keys during hookup
 const HKEY={l:'latch',p:'pin',t:'stow',c:'cord',i:'inspect',b:'lights'};
-window.addEventListener('keydown',e=>{ if(S.state!=='hookup'||e.target.matches('input,select,textarea')||e.target.closest('#hookMenu,#viewDrawer')) return; const k=e.key.toLowerCase();
+window.addEventListener('keydown',e=>{ if(R.world||S.state!=='hookup'||e.target.matches('input,select,textarea')||e.target.closest('#hookMenu,#viewDrawer')) return; const k=e.key.toLowerCase();
   if(k==='j'||k==='k'){ e.preventDefault(); e.stopImmediatePropagation(); S.hook.crank=k==='j'?1:-1; return; }
   if(e.repeat) return;
   if(HKEY[k]){ e.stopImmediatePropagation(); act(HKEY[k]); return; }

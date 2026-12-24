@@ -16,7 +16,7 @@ SIGS.forEach(k=>{S.sig[k]=false;S.cmd[k]=false;});
 let seed = 7;
 const setSeed = v => { seed = v; };
 const rnd = () => { seed=(seed*16807)%2147483647; return seed/2147483647; };
-const H0=()=>({L:0, crank:0, crankPh:0, seatedOnce:false, latched:false, pinned:false, stowed:false, chainD:null, chainP:null, sel:null,
+const H0=()=>({L:0, crank:0, crankPh:0, goal:null, from:0, then:null, seatedOnce:false, latched:false, pinned:false, stowed:false, chainD:null, chainP:null, sel:null,
   cord:false, inspected:false, lights:false, liftTest:false, lightT:-1, lightTimer:null, t0:0, done:false, log:[], errs:{}, handCue:null, wrists:{}});
 S.hook=H0();
 

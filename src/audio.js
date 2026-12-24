@@ -39,10 +39,10 @@ function sound(kind,...a){ if(kind==='blip') blip(...a); else if(FX[kind]) FX[ki
 let muted=(()=>{ try{ return localStorage.getItem('hitchMute')==='1'; }catch(e){ return false; } })();
 function setMuted(v){ muted=!!v; try{ localStorage.setItem('hitchMute',muted?'1':'0'); }catch(e){} if(A.ctx) A.master.gain.setTargetAtTime(muted?0:.6,A.ctx.currentTime,.03); }
 const isMuted=()=>muted;
-// hookup parts make their sound when their state changes, whichever button, key or label was used
+// the jack clicks as its handle turns; the other hookup parts sound when their picture gets there (render/world.js)
 let was={};
-function hookSounds(){ const h=S.hook; if(!h) return; const n={latched:h.latched,pinned:h.pinned,stowed:h.stowed,chainD:h.chainD,chainP:h.chainP,cord:h.cord,turn:Math.floor(h.crankPh/1.05)};
-  if(was.h===h){ if(n.latched!==was.latched) FX.latch(); if(n.pinned!==was.pinned) FX.pin(); if(n.chainD!==was.chainD||n.chainP!==was.chainP) FX.chain(); if(n.cord!==was.cord) FX.plug(); if(n.turn!==was.turn) FX.crank(); }
+function hookSounds(){ const h=S.hook; if(!h) return; const n={turn:Math.floor(h.crankPh/1.05)};
+  if(was.h===h){ if(n.turn!==was.turn) FX.crank(); }
   was={h,...n}; }
 /** The engine runs only when someone is in the cab: off for the start screen and the tire change. */
 function audioStep(live=true){ if(!A.ctx) return; hookSounds(); const v=Math.abs(S.tk.v), t=A.ctx.currentTime, run=live&&S.state!=='tire', idle=run&&['parked','hookup','hooked'].includes(S.state);

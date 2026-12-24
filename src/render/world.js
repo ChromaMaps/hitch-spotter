@@ -15,6 +15,7 @@ import { cone, makeYard } from './yard.js';
 import { makeTireRig } from './tire3d.js';
 import { guideCamera } from './guide.js';
 import { PAL } from './art/kit.js';
+import { emit } from '../sim/events.js';
 import { S } from '../sim/state.js';
 import { DRV, PASS, STEPS, TK, LOOP, SOCKET } from '../sim/constants.js';
 import { towMetrics } from '../sim/tow.js';
@@ -160,7 +161,9 @@ function poseScene(dt, kind) {
   const ends = (hookOn() || towOn) ? { D: tk2tr(LOOP.D, g.tz), P: tk2tr(LOOP.P, g.tz), S: tk2tr(SOCKET, g.tz), S2: tk2tr([SOCKET[0] - 0.12, SOCKET[1], SOCKET[2]], g.tz) } : null;
   const th = towOn ? { ...S.hook, L: 0.13, latched: true, pinned: true, stowed: true, chainD: 'P', chainP: 'D', cord: true } : S.hook;
   const tg = towOn ? { ...g, d: 0.10, foot: 0.22, tz: 0 } : g;
-  trailer.update(th, tg, ends, lamp, dt);
+  const was = { ...trailer.M }, snap = !hookOn() || S.hook !== hookShown; hookShown = S.hook;                 // a new hookup starts from rest, without playing the old one backwards
+  trailer.update(th, tg, ends, lamp, dt, snap); trailer.tint(guideKey === 'hook:chains' && S.easy && !snap ? 1 : 0, dt);
+  if (!snap) for (const [k, at, s] of [['latch', 0.8, 'latch'], ['pin', 0.16, 'nut'], ['pin', 0.78, 'pin'], ['stow', 0.95, 'clunk'], ['chain', 0.08, 'chain'], ['chain', 0.44, 'latch'], ['chain', 0.58, 'chain'], ['chain', 0.94, 'latch'], ['cord', 0.95, 'plug']]) if ((was[k] < at) !== (trailer.M[k] < at)) emit('sound', s);
   towBay.visible = towOn;
   if (towOn) {
     const bay = S.tow.bay;
@@ -193,20 +196,20 @@ function poseScene(dt, kind) {
     approachRing.material.opacity = locked ? 0.96 : 0.45 + (1 - frac) * 0.42;
   }
   const fx = Math.cos(tk.th), fz = Math.sin(tk.th), near = hookOn() || S.state === 'tire';
-  if (S.state === 'tire') { const far = guideKey === 'tire:chock'; yard.aim(dt, far ? 3.7 : 0.1, 0.3, far ? 0.9 : -1, 0, fx, fz, far ? -1 : 1); } else if (near) yard.aim(dt, tr.x, 0.4, tr.y, 0, fx, fz, 1, kind === 'top');
+  if (S.state === 'tire') { const far = guideKey === 'tire:chock'; yard.aim(dt, far ? 3.7 : 0.1, 0.3, far ? 0.9 : -1, 0, fx, fz, far ? -1 : 1); } else if (near) yard.aim(dt, tr.x, 0.4, tr.y, 0, fx, fz, guideKey === 'hook:stow' && kind === 'guide' ? -1 : 1, kind === 'top');
   else yard.aim(dt, (tk.x * 1.1 + tr.x) / 2.1, 0.4, (tk.y * 1.1 + tr.y) / 2.1, start ? 0.12 : 1, 0, -1, 1, kind === 'top');
 }
 
 // where the truck ends up when it is lined up: the frame the guided camera works in
 function parked() { const t = S.tr; return S.state === 'tire' ? { x: 0, y: 0, th: 0 } : { x: t.x + TK.ball * Math.cos(t.ph), y: t.y + TK.ball * Math.sin(t.ph), th: t.ph }; }
-let guideKey = 'start';
+let guideKey = 'start', hookShown = null;
 function pickGuide() {
   if (!G.started) return 'start';
   if (S.state === 'tire') return 'tire:' + (S.easy || tire.playing() || S.tire.lowered ? tire.playing() || tireNextStep()?.k || 'done' : tireNextStep() ? 'all' : 'done');
   if (hookOn()) {
-    if (S.hook.lightT >= 0) return 'hook:lights'; if (S.state === 'hooked') return 'hook:done'; if (!S.easy) return 'hook:all';
-    const n = STEPS.find(s => s.req && !stepDone(s.k))?.k;
-    return 'hook:' + ({ seated: 'jack', weight: 'jack', latched: 'latch', pinned: 'latch', stowed: 'stow', chains: 'chains', inspected: 'inspect', cord: 'cord', lights: 'lights' }[n] || 'done');
+    if (S.hook.lightT >= 0) return 'hook:lights'; if (S.state === 'hooked') return 'hook:done'; if (!S.easy && !trailer.playing(S.hook)) return 'hook:all';
+    const n = trailer.playing(S.hook) || (S.hook.then ? 'stowed' : STEPS.find(s => s.req && !stepDone(s.k))?.k);          // stay on a move until it has finished
+    return 'hook:' + ({ seated: 'jack', weight: 'jack', latched: 'latch', pinned: 'pin', stowed: 'stow', chains: 'chains', inspected: 'inspect', cord: 'cord', lights: 'lights' }[n] || 'done');
   }
   return 'spot';
 }
@@ -505,6 +508,6 @@ function hotspotScreen(s) {
 }
 
 export const WORLD = { ready: true, debugCam: null, render, overlay, hotspotScreen, AI, scene, camera, renderer, truck, spotter,
-  tire, free, get kind() { return kind; }, get guideKey() { return guideKey; }, get cue() { return showAI && S.state === 'run' ? AI : null; }, toggleAI() { showAI = !showAI; return showAI; },
+  tire, trailer, free, get kind() { return kind; }, get guideKey() { return guideKey; }, get cue() { return showAI && S.state === 'run' ? AI : null; }, toggleAI() { showAI = !showAI; return showAI; },
   /** world point (y up) to CSS pixels, or null when behind the camera */
   screen: (x, y, z) => project(camera, x, y, z, innerWidth, innerHeight, false) };

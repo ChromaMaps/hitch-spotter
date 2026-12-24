@@ -87,15 +87,15 @@ export function makeTrailer() {
   latch.add(rbox(-0.086, -0.058, 0.008, 0.032, -0.031, 0.031, ZN_DARK, 0.005));                    // ridged thumb push pad
   latch.add(rbox(-0.056, -0.012, -0.018, 0.0, -0.026, 0.026, ZN_DARK, 0.003));                     // internal jaw link
   latch.add(tube([0, 0, -0.042], [0, 0, 0.042], 0.0058, ZN));                                      // pivot rivet
-  // compact integrated safety lock pin (slides right through the side ears under the push-down trigger; stowed cleanly beside housing when unlocked)
-  const pinIn = new THREE.Group(); body.add(pinIn);
-  pinIn.add(tube([-0.088, SY + 0.085, -0.052], [-0.088, SY + 0.085, 0.052], 0.0058, ZN));          // cross pin through ears
-  pinIn.add(tube([-0.088, SY + 0.085, -0.052], [-0.088, SY + 0.085, -0.062], 0.010, ZN));          // rounded pin head
-  pinIn.add(wire([[-0.088, SY + 0.085, -0.058], [-0.088, SY + 0.118, -0.044], [-0.088, SY + 0.124, 0.0], [-0.088, SY + 0.118, 0.044], [-0.088, SY + 0.085, 0.052]], 0.0024, ZN, 26)); // wire snap bail clipped over trigger
-  const pinHang = new THREE.Group(); body.add(pinHang);
-  pinHang.add(tube([-0.115, SY + 0.054, -0.072], [-0.065, SY + 0.054, -0.072], 0.0052, ZN));       // compact pin tucked in side clip holder (never dangling low!)
-  pinHang.add(tube([-0.115, SY + 0.054, -0.072], [-0.122, SY + 0.054, -0.072], 0.0095, ZN));
-  pinHang.add(wire([[-0.118, SY + 0.054, -0.072], [-0.09, SY + 0.076, -0.078], [-0.065, SY + 0.054, -0.072]], 0.0022, ZN, 16));
+  // safety lock pin: slides through both side ears, then its wire bail swings over the latch. One moving piece, axis along z,
+  // stored in a clip on the driver's side of the housing until it is needed.
+  const pin = new THREE.Group(), bail = new THREE.Group(); body.add(pin); pin.add(bail);
+  pin.add(tube([0, 0, -0.052], [0, 0, 0.052], 0.0058, ZN), tube([0, 0, -0.052], [0, 0, -0.062], 0.010, ZN));
+  bail.position.set(0, 0, -0.058);
+  bail.add(wire([[0, 0, 0], [0, 0.033, 0.014], [0, 0.039, 0.058], [0, 0.033, 0.102], [0, 0, 0.110]], 0.0024, ZN, 26));
+  const PIN_Q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI / 2), PIN_0 = new THREE.Quaternion();
+  const PIN_PATH = [[0, V(-0.09, SY + 0.054, -0.078)], [0.16, V(-0.09, SY + 0.066, -0.13)], [0.42, V(-0.088, SY + 0.085, -0.205)], [0.5, V(-0.088, SY + 0.085, -0.205)], [0.8, V(-0.088, SY + 0.085, 0)], [1, V(-0.088, SY + 0.085, 0)]];
+  body.add(rbox(-0.112, -0.068, SY + 0.046, SY + 0.05, -0.084, -0.066, ZN_DARK, 0.002));            // storage clip
   // safety-chain anchors under each rail
   for (const s of [-1, 1]) {
     const x = CH_X, z = s * rail.z(x), y = rail.y(x) - 0.038;
@@ -123,7 +123,10 @@ export function makeTrailer() {
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 1, 16), ZN); root.add(leg);
   const foot = new THREE.Group(); root.add(foot);
   foot.add(tube([0, 0, 0], [0, 0.012, 0], 0.065, BLK, 24)); foot.add(tube([0, 0.012, 0], [0, 0.04, 0], 0.03, BLK, 16));
-  let stowA = 0, latchA = 0;
+  // how far each move has played, 0 to 1: they follow the sim at hand speed and run backwards when a step is undone
+  const M = { latch: 0, pin: 0, stow: 0, chain: 0, cord: 0 }, SECS = { latch: 1.6, pin: 3.4, stow: 1.8, chain: 9, cord: 3.2 };
+  const sm = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, part = (t, a, b) => sm((t - a) / (b - a));
+  const along = (path, t) => { let i = 1; while (i < path.length - 1 && t > path[i][0]) i++; const [a, p] = path[i - 1], [b, q] = path[i]; return p.clone().lerp(q, sm((t - a) / (b - a))); };
   // ---- light cord: 7-way plug, a run zip-tied along the driver rail, and a holder for the plug ----
   const cordMat = mat('#1f2226', { rough: 0.8 });
   { const pts = []; for (let x = -1.25; x <= CORD_E[0] + 0.001; x += 0.05) pts.push(V(x, rail.y(x) - 0.046, -(rail.z(x) - 0.012)));
@@ -150,8 +153,12 @@ export function makeTrailer() {
 
   // ---- chains and cord: built from the sim each frame (they hang from the tongue to the truck) ----
   const link = new THREE.TorusGeometry(0.0115, 0.0042, 6, 14).scale(1.45, 1, 1), chainMat = mat('#c3c8ce', { rough: 0.35, metal: 0.7 });
-  const chains = { D: new THREE.InstancedMesh(link, chainMat, 90), P: new THREE.InstancedMesh(link, chainMat, 90) };
-  const hooks = { D: makeHook(chainMat), P: makeHook(chainMat) };
+  const mats = { D: chainMat.clone(), P: chainMat.clone() };
+  const chains = { D: new THREE.InstancedMesh(link, mats.D, 90), P: new THREE.InstancedMesh(link, mats.P, 90) };
+  const hooks = { D: makeHook(mats.D), P: makeHook(mats.P) };
+  // while the chains are being taught, the driver's is orange and the passenger's is blue, so the crossing is easy to follow
+  const PLAIN = new THREE.Color('#c3c8ce'), TINT = { D: new THREE.Color('#ff8a2b'), P: new THREE.Color('#4aa8ff') }; let tintA = 0;
+  function tint(to, dt) { tintA += (to - tintA) * Math.min(1, dt * 3); for (const k in mats) { mats[k].color.lerpColors(PLAIN, TINT[k], tintA); mats[k].metalness = 0.7 - 0.45 * tintA; } }
   for (const k in chains) { chains[k].castShadow = true; root.add(chains[k], hooks[k]); }
   let cord = null, cordKey = '';
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _t = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), _s = new THREE.Vector3(1, 1, 1), _r = new THREE.Quaternion().setFromAxisAngle(X, Math.PI / 2);
@@ -190,14 +197,14 @@ export function makeTrailer() {
    * Pose from the sim. g = hookGeom(h); ends = truck-side points in the trailer frame (null when not hooked up):
    * D and P chain loops, S socket face, S2 12 cm behind it along the truck (the plug's axis). lamp(side) -> true/false/null.
    */
-  function update(h, g, ends, lamp, dt = 0.016) {
+  function update(h, g, ends, lamp, dt = 0.016, snap = false) {
     const d = g.d, ang = Math.atan2(d, -AXLE);                      // tongue drop about the axle
     body.rotation.z = -ang; body.position.set(AXLE * (1 - Math.cos(ang)), AXLE * Math.sin(ang), 0);   // pivot about the axle
-    const k = Math.min(1, dt * 9);
-    const kl = Math.min(1, dt * 2.8);
-    latchA += ((h.latched ? 0 : -0.62) - latchA) * kl; latch.rotation.z = latchA;
-    pinIn.visible = h.pinned; pinHang.visible = !h.pinned;
-    stowA += ((h.stowed ? 1 : 0) - stowA) * k;
+    const goal = { latch: h.latched, pin: h.pinned, stow: h.stowed, chain: h.chainD === 'P' && h.chainP === 'D', cord: h.cord };
+    for (const q in M) { const to = goal[q] ? 1 : 0; if (snap) M[q] = to; else if (M[q] !== to) M[q] = M[q] < to ? Math.min(to, M[q] + dt / SECS[q]) : Math.max(to, M[q] - dt / Math.min(2.4, SECS[q])); }
+    latch.rotation.z = -0.62 * (1 - sm(M.latch));
+    pin.position.copy(along(PIN_PATH, M.pin)); pin.quaternion.slerpQuaternions(PIN_Q, PIN_0, part(M.pin, 0.1, 0.4)); bail.rotation.x = -1.95 * part(M.pin, 0.14, 0.36) * (1 - part(M.pin, 0.82, 1));
+    const stowA = sm(M.stow);
     jack.rotation.z = 0; stowLeg.visible = false; leg.visible = foot.visible = true;
     crank.rotation.z = h.crankPh;
     {                                                                 // vertical retract: leg and foot telescope smoothly up inside the outer tube (no sideways swing)
@@ -208,25 +215,37 @@ export function makeTrailer() {
       foot.position.set(JX, fy, JY);
     }
     // chains: hooked to the truck loops, or draped with the hook on the storage tab
-    for (const [kk, sy] of [['D', -1], ['P', 1]]) {
-      const a = vd([CH_X, sy * rail.z(CH_X), rail.y(CH_X) - 0.057], d);
-      const to = kk === 'D' ? h.chainD : h.chainP;
-      if (to && ends) chainTo(kk, a, v(ends[to]), 0.1 + (to !== kk ? 0.02 : 0), 0.14);
-      else chainTo(kk, a, vd([-0.78, sy * (rail.z(-0.78) + 0.03), rail.y(-0.78) - 0.03], d), 0.16, 0.14);
+    // driver's chain goes first (0 to 0.45), then the passenger's (0.5 to 0.95): under the coupler and up to the opposite loop
+    for (const [kk, sy, a0, a1] of [['D', -1, 0, 0.45], ['P', 1, 0.5, 0.95]]) {
+      const a = vd([CH_X, sy * rail.z(CH_X), rail.y(CH_X) - 0.057], d), rest = vd([-0.78, sy * (rail.z(-0.78) + 0.03), rail.y(-0.78) - 0.03], d);
+      const to = kk === 'D' ? h.chainD : h.chainP, u = (M.chain - a0) / (a1 - a0), crossing = to && to !== kk;
+      if (!ends || (!crossing && !to && u <= 0)) { chainTo(kk, a, rest, 0.16, 0.14); continue; }
+      if (to && !crossing) { chainTo(kk, a, v(ends[to]), 0.1, 0.14); continue; }                     // hooked straight: a mistake, shown as it is
+      const loop = v(ends[kk === 'D' ? 'P' : 'D']), low = 0.27 - (kk === 'P' ? 0.045 : 0);
+      const target = along([[0, rest], [0.14, rest.clone().add(V(0.02, 0.05, sy * 0.09))], [0.42, V(-0.42, low + 0.02, sy * 0.3)], [0.7, V(-0.02, low, -sy * 0.06)], [0.9, loop.clone().add(V(-0.05, -0.075, -sy * 0.03))], [1, loop]], u);
+      chainTo(kk, a, target, 0.16 - 0.06 * sm(u) + (kk === 'P' ? 0.02 : 0), 0.14);
     }
     // cord: free end from the zip-tied run to the plug; plug in the truck socket or in its holder on the tongue
     const E = vd(CORD_E, d);
     let front, back;
-    if (h.cord && ends) { front = v(ends.S); back = v(ends.S2); back.sub(front).setLength(0.12).add(front); }
-    else { front = vd([PLUG_H[0] + 0.035, PLUG_H[1], PLUG_H[2]], d); back = vd([PLUG_H[0] - 0.085, PLUG_H[1], PLUG_H[2]], d); }
+    const hold = vd([PLUG_H[0] + 0.035, PLUG_H[1], PLUG_H[2]], d), holdB = vd([PLUG_H[0] - 0.085, PLUG_H[1], PLUG_H[2]], d);
+    if (ends && M.cord > 0) {
+      const S0 = v(ends.S), axis = v(ends.S2).sub(S0).normalize(), P = [[0, hold], [0.22, hold.clone().add(V(0.1, 0.08, -0.12))], [0.62, S0.clone().addScaledVector(axis, 0.2).add(V(0, 0.03, -0.1))], [0.8, S0.clone().addScaledVector(axis, 0.1)], [1, S0]];
+      front = along(P, M.cord); back = front.clone().addScaledVector(_t.subVectors(holdB, hold).normalize().lerp(axis, part(M.cord, 0.2, 0.7)).normalize(), 0.12);
+    } else { front = hold; back = holdB; }
     plug.position.copy(front); plug.quaternion.setFromUnitVectors(X, _t.subVectors(front, back).normalize());
     const key = [front.x, front.y, front.z, E.y].map(x => x.toFixed(3)).join();
     if (key !== cordKey) {
       cordKey = key; if (cord) { root.remove(cord); cord.geometry.dispose(); }
-      const pts = h.cord && ends ? hang(E, back, 0.06, 0.3, 12) : hang(E, back, 0.18, 0.12, 12);
+      const pts = hang(E, back, 0.18 - 0.12 * sm(M.cord), 0.12 + 0.18 * sm(M.cord), 12);
       cord = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.0075, 6), cordMat); cord.castShadow = true; root.add(cord);
     }
     for (const s of [-1, 1]) { const on = h.cord && lamp(s); tail[s].material.color.set(on ? PAL.lampRedOn : PAL.lampRed); tail[s].material.emissive.set(on ? '#c0170f' : '#000000'); }
   }
-  return { root, update, wheels };
+  /** The move still playing, as a hookup step key, or ''. */
+  function playing(h) {
+    for (const [q, k, on] of [['latch', 'latched', h.latched], ['pin', 'pinned', h.pinned], ['stow', 'stowed', h.stowed], ['chain', 'chains', h.chainD === 'P' && h.chainP === 'D'], ['cord', 'cord', h.cord]]) if (M[q] !== (on ? 1 : 0)) return k;
+    return '';
+  }
+  return { root, update, wheels, M, tint, playing, replay: q => { M[q] = 0; } };
 }

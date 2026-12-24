@@ -36,7 +36,7 @@ function showResult(crash){
 function finishHookup(){
   const h=S.hook; if(S.state!=='hookup') return;
   if(h.lightTimer!==null) return toast('Light check in progress. Wait for it to finish before pressing Done.',2400);
-  if(G.keyboardLesson&&G.guideEnabled&&STEPS.some(s=>s.req&&!stepDone(s.k))) return toast('Not finished yet. Follow the highlighted step, then press Enter.',2600);
+  if(G.keyboardLesson&&G.guideEnabled&&STEPS.some(s=>s.req&&!stepDone(s.k))) return toast('Not finished yet. Do the step shown at the bottom first.',2600);
   S.state='hooked'; h.done=true; h.crank=0;
   const miss=STEPS.filter(s=>s.req&&!stepDone(s.k)), straight=(h.chainD&&h.chainD==='D')||(h.chainP&&h.chainP==='P');
   const nErr=Object.values(h.errs).reduce((a,b)=>a+b,0), pass=!miss.length;

@@ -18,10 +18,10 @@ test('tire change from the deck: wrong order is blocked, right order finishes', 
   expect(await S(page, () => window.__hitch.S.tire.errs.length)).toBe(1);
   await page.click('[data-tk=chock]'); await settle(page);
   await page.click('[data-tk=break]'); await settle(page);
-  await hold(page, '[data-tk=jack]', 60);
+  await hold(page, '[data-tk=jack]', 120);
   expect(await S(page, () => window.__hitch.S.tire.lift)).toBe(1);
   for (const k of ['lugsOff', 'swap', 'lugsOn']) { await page.click(`[data-tk=${k}]`); await settle(page); }
-  await hold(page, '[data-tk=lower]', 60);
+  await hold(page, '[data-tk=lower]', 120);
   await S(page, () => window.__hitch.tireAct('torque', 1));                       // not the first nut in the star
   expect(await S(page, () => window.__hitch.S.tire.torqued.length)).toBe(0);
   for (const i of [0, 3, 1, 4, 2, 5]) { await page.evaluate(i => window.__hitch.tireAct('torque', i), i); await settle(page); }
@@ -40,6 +40,47 @@ test('letting go of the jack stops it', async ({ page }) => {
   await simSteps(page, 20);
   expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(1);
   expect(await S(page, () => window.__hitch.S.tire.lift)).toBe(a);
+});
+
+test('tire: Back undoes one step at a time, all the way to the start', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'tire');
+  await page.click('[data-tk=chock]'); await settle(page);
+  await page.click('[data-tk=break]'); await settle(page);
+  await hold(page, '[data-tk=jack]', 120);
+  await page.click('[data-tk=lugsOff]'); await settle(page);
+  for (const done of [f => f.lift === 1 && !f.lugsOff, f => f.lift === 0 && f.broken, f => !f.broken && f.chocked, f => !f.chocked]) {
+    await page.click('#tkBack'); await simSteps(page, 100); await settle(page);
+    expect(done(await S(page, () => ({ ...window.__hitch.S.tire })))).toBe(true);
+  }
+  expect(await S(page, () => window.__hitch.S.tire.errs.length)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+const hook = page => S(page, () => { const { L, latched, pinned, stowed, chainD, chainP, inspected, cord, lights, errs } = window.__hitch.S.hook; return { L, latched, pinned, stowed, crossed: chainD === 'P' && chainP === 'D', inspected, cord, lights, errs }; });
+
+test('hookup: one button from start to finish, then Back all the way to the start', async ({ page }) => {
+  const errors = await open(page);
+  await job(page, 'hookup');
+  await expect(page.locator('#hkBack')).toBeDisabled();
+  for (let i = 0; i < 8; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await simSteps(page, 200); }
+  await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
+  expect(await hook(page)).toMatchObject({ latched: true, pinned: true, stowed: true, crossed: true, inspected: true, cord: true, errs: {} });
+  await page.click('#hkGo');
+  await expect.poll(async () => (await hook(page)).lights, { timeout: 30_000 }).toBe(true);
+  for (let i = 0; i < 14 && await page.locator('#hkBack').isEnabled(); i++) { await page.click('#hkBack'); await simSteps(page, 200); await page.waitForTimeout(150); }
+  expect(await hook(page)).toMatchObject({ L: 0, latched: false, pinned: false, stowed: false, crossed: false, inspected: false, cord: false, lights: false, errs: {} });
+  expect(errors).toEqual([]);
+});
+
+test('hookup: a finished step can be opened again from the progress row', async ({ page }) => {
+  await open(page);
+  await job(page, 'hookup');
+  for (let i = 0; i < 6; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await simSteps(page, 200); }
+  await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
+  await page.locator('#hkSteps button').nth(3).click();                             // back to the pin
+  await expect.poll(async () => { await simSteps(page, 200); return (await hook(page)).pinned; }, { timeout: 30_000 }).toBe(false);
+  expect(await hook(page)).toMatchObject({ latched: true, pinned: false, stowed: false, crossed: false, errs: {} });
 });
 
 test('tow: steering left in reverse sends the trailer right, as the hint says', async ({ page }) => {
@@ -108,6 +149,6 @@ test('phone: nothing runs off the side', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page);
   await page.click('#yardStart [data-job=hookup]');
-  const over = await S(page, () => [...document.querySelectorAll('#jobNav > button, #deck .key, #scr')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1)).map(e => e.textContent));
+  const over = await S(page, () => [...document.querySelectorAll('#jobNav > button, #deck .key, #scr, #hkSteps button, #hkGo, #hkBack')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1)).map(e => e.textContent));
   expect(over).toEqual([]);
 });

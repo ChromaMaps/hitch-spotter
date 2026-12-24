@@ -34,6 +34,7 @@ function initTire() {
     chocked: false,
     broken: false,
     lift: 0,         // 0 = on ground, 1 = raised 10 cm clear
+    goal: null,      // where the jack is heading by itself when you go back
     pumping: 0,      // +1 raising, -1 lowering
     lugsOff: false,
     swapped: false,
@@ -133,19 +134,41 @@ function tireAct(action, nut) {
   return false;
 }
 
+/** Undo the last step. Never counts as a mistake. */
+function tireBack() {
+  const t = S.tire; if (!t || t.goal != null) return false;
+  t.pumping = 0; t.done = false;
+  if (t.torqued.length) t.torqued.pop();
+  else if (t.lowered) { t.lowered = false; t.goal = 1; }
+  else if (t.lugsOn && t.lift < 0.99) t.goal = 1;                       // part way down: back up first
+  else if (t.lugsOn) t.lugsOn = false;
+  else if (t.swapped) t.swapped = false;
+  else if (t.lugsOff) t.lugsOff = false;
+  else if (t.lift > 0.001) t.goal = 0;
+  else if (t.broken) t.broken = false;
+  else if (t.chocked) t.chocked = false;
+  else return false;
+  return true;
+}
+
 function tireStep(dt) {
   const t = S.tire;
   if (!t || t.done) return;
+  if (t.goal != null) {
+    const d = t.goal - t.lift, v = dt * 0.3;
+    if (Math.abs(d) <= v) { t.lift = t.goal; t.goal = null; } else t.lift += Math.sign(d) * v;
+    return;
+  }
   if (t.pumping > 0) {
     if (!t.chocked) { t.pumping = 0; tireErr(t, 'Block the opposite wheel before you raise the truck.'); return; }
     if (!t.broken) { t.pumping = 0; tireErr(t, 'Loosen the nuts on the ground before you lift.'); return; }
-    t.lift = Math.min(1, t.lift + dt * 0.4);
+    t.lift = Math.min(1, t.lift + dt * 0.2);
     if (t.lift >= 1) { t.pumping = 0; emit('sound', 'clunk'); }
   } else if (t.pumping < 0) {
     if (!t.lugsOn) { t.pumping = 0; tireErr(t, 'Start all six nuts by hand before you lower the truck.'); return; }
-    t.lift = Math.max(0, t.lift - dt * 0.5);
+    t.lift = Math.max(0, t.lift - dt * 0.24);
     if (t.lift <= 0) { t.pumping = 0; t.lowered = true; emit('sound', 'clunk'); }
   }
 }
 
-export { STAR_ORDER, TIRE_STEPS, initTire, tireAct, tireNextStep, tireStep, tireStepDone };
+export { STAR_ORDER, TIRE_STEPS, tireBack, initTire, tireAct, tireNextStep, tireStep, tireStepDone };

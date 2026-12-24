@@ -27,8 +27,15 @@ await shot('03-spot-pov', async () => { await go('spotter'); await run(() => doc
 await shot('04-spot-top', async () => { await go('spotter'); await run(() => window.__hitch.setView('top', true)); });
 await run(() => window.__hitch.setView('chase', true));
 for (const v of ['dash', 'left', 'rear', 'full', 'outside']) await shot('1-drive-' + v, async () => { await go('spotter'); await go('driver'); await place(3); await run(v => window.__hitch.setPerspective(v), v); });
-const hook = n => run(n => { const H = window.__hitch, h = () => H.hook(); H.goMode('hookup'); window.__tick(20); const c = k => { h().crank = 1; window.__tick(k); h().crank = 0; }; const st = [() => c(40), () => c(20), () => H.act('latch'), () => H.act('pin'), () => { c(60); }, () => H.act('stow'), () => { H.act('chain', 'D'); H.act('loop', 'P'); }, () => { H.act('chain', 'P'); }, () => H.act('loop', 'D'), () => H.act('inspect'), () => H.act('cord')]; for (let i = 0; i < n; i++) st[i](); }, n);
-for (const [n, nm] of [[0, 'a'], [2, 'b'], [6, 'c'], [8, 'd'], [9, 'e'], [11, 'f']]) await shot('2-hook-' + nm, () => hook(n));
+const settled = () => run(() => { for (let i = 0; i < 60; i++) { window.__tick(10); if (!document.getElementById('hkGo').disabled) break; } });
+const upTo = async n => { await go('hookup'); await tick(10); for (let i = 0; i < n; i++) { await run(() => document.getElementById('hkGo').click()); await settled(); } };
+await shot('2-hook-0', () => upTo(0));
+const clip = async (n, name, frames) => { if (only && !only.split(',').some(o => name.startsWith(o))) return; await upTo(n); await run(() => document.getElementById('hkGo').click()); for (const [i, f] of frames.entries()) { await tick(f); await p.screenshot({ path: `${out}/${name}${i}.jpg`, type: 'jpeg', quality: 88 }); } };
+await clip(2, '2-latch', [16, 30]);
+await clip(3, '2-pin', [14, 20, 14, 30]);
+await clip(5, '2-chain', [16, 25, 30, 25, 35, 30, 40]);
+await clip(7, '2-cord', [30, 20, 40]);
+await shot('2-hook-9', async () => { await upTo(8); }, 5);
 await shot('3-tow', () => go('tow'));
 await shot('3-tow-turn', async () => { await go('tow'); await run(() => { window.__extSig = { back: true, left: true }; window.__tick(60); window.__extSig = null; }); }, 10);
 await shot('3-tow-dash', async () => { await go('tow'); await run(() => window.__hitch.setPerspective('dash')); });

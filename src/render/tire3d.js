@@ -30,14 +30,19 @@ export function makeTireRig(scene, truck) {
   const path = (keys, s, pos, quat) => { let i = 1; while (i < keys.length - 1 && s > keys[i][0]) i++; const a = keys[i - 1], b = keys[i], u = sm((s - a[0]) / (b[0] - a[0])); pos.lerpVectors(a[1], b[1], u); quat.slerpQuaternions(a[2], b[2], u); };
   const up = (x, z) => V(x, R, z);
 
-  /** The step whose motion is still playing, or ''. */
+  /** The step whose motion is still playing (forward, or undoing), or ''. */
   function playing() {
     const T = S.tire; if (!T) return '';
-    if (T.lugsOn && A.on < 6) return 'lugsOn'; if (T.swapped && !T.lugsOn && A.swap < 1) return 'swap'; if (T.lugsOff && !T.swapped && A.off < 6) return 'lugsOff';
-    if (T.broken && !T.lugsOff && A.brk < 6) return 'break'; if (T.chocked && !T.broken && A.chock < 1) return 'chock'; return '';
+    if (T.goal != null) return T.lugsOn ? 'lower' : 'jack';
+    if (A.on !== (T.lugsOn ? 6 : 0)) return T.swapped && A.swap < 1 ? 'swap' : 'lugsOn'; if (A.swap !== (T.swapped ? 1 : 0)) return 'swap';
+    if (A.off !== (T.lugsOff ? 6 : 0)) return 'lugsOff'; if (A.brk !== (T.broken ? 6 : 0)) return 'break'; if (A.chock !== (T.chocked ? 1 : 0)) return 'chock'; return '';
   }
-  // advance one motion; tick(n) runs each time it passes a whole number
-  function go(k, to, rate, dt, tick) { const was = A[k]; if (was >= to) return; A[k] = Math.min(to, was + dt * rate * (still ? 8 : 1)); if (tick && Math.floor(A[k] + 0.55) > Math.floor(was + 0.55)) tick(Math.floor(was + 0.55)); }
+  // move one motion toward its target; tick(n) runs each time it passes a whole number
+  function go(k, to, rate, dt, tick) {
+    const was = A[k]; if (was === to) return; const d = dt * rate * (still ? 8 : 1);
+    A[k] = was < to ? Math.min(to, was + d) : Math.max(to, was - d * 1.6);
+    if (tick && Math.floor(A[k] + 0.55) !== Math.floor(was + 0.55)) tick(Math.floor(was + 0.55));
+  }
   const snd = (k, n) => emit('sound', k, n);
 
   function update(dt) {
@@ -45,20 +50,22 @@ export function makeTireRig(scene, truck) {
     rig.visible = corner.visible = !!T; truck.spin[0].visible = !T;
     if (!T) { truck.pivots.forEach(p => { p.position.y = R; }); owner = null; return 0; }
     if (owner !== T) { owner = T; for (const k in A) A[k] = 0; }
-    if (T.chocked) go('chock', 1, 0.7, dt);
-    if (T.broken) { go('brk', 6, 2.1, dt, n => snd('creak', n)); if (A.brk >= 6) go('jack', 1, 1, dt); }
-    if (T.lugsOff) go('off', 6, 2.6, dt, n => snd('nut', n));
-    if (T.swapped && A.off >= 6) { const w = A.swap; go('swap', 1, 0.3, dt); for (const [at, s] of [[0.5, 'thud'], [0.97, 'clunk']]) if (w < at && A.swap >= at) snd(s); }
-    if (T.lugsOn && A.swap >= 1) go('on', 6, 2.6, dt, n => snd('nut', n));
-    if (T.lowered) go('tq', T.torqued.length, 1.25, dt, n => snd('tight', n));
-    if (T.pumping) { const w = A.turn; A.turn += dt * 6.5 * (T.pumping > 0 ? 1 : -1); if (Math.floor(w / 1.05) !== Math.floor(A.turn / 1.05)) snd('jack', T.lift); }
+    // seconds per step at these rates: blocks 3, loosen 7, nuts 6, swap 8, each nut tightened 2
+    go('chock', T.chocked ? 1 : 0, 0.33, dt);
+    go('brk', T.broken ? 6 : 0, 0.85, dt, n => snd('creak', n)); go('jack', T.broken && A.brk >= 6 ? 1 : 0, 0.55, dt);
+    if (T.lugsOff || A.swap <= 0) go('off', T.lugsOff ? 6 : 0, 1, dt, n => snd('nut', n));
+    if (T.swapped ? A.off >= 6 : A.on <= 0) { const w = A.swap; go('swap', T.swapped ? 1 : 0, 0.125, dt); for (const [at, s] of [[0.5, 'thud'], [0.97, 'clunk']]) if ((w < at) !== (A.swap < at)) snd(s); }
+    if (!T.lugsOn || A.swap >= 1) go('on', T.lugsOn ? 6 : 0, 1, dt, n => snd('nut', n));
+    go('tq', T.torqued.length, 0.5, dt, n => snd('tight', n));
+    if (T.goal != null) A.turn += dt * 5 * Math.sign(T.goal - T.lift);
+    if (T.pumping) { const w = A.turn; A.turn += dt * 4.2 * (T.pumping > 0 ? 1 : -1); if (Math.floor(w / 1.05) !== Math.floor(A.turn / 1.05)) snd('jack', T.lift); }
 
     const base = T.swapped ? 0 : -FLAT_SAG, L = T.lift, h = L < CONTACT ? base : lerp(base, CLEAR, sm((L - CONTACT) / (1 - CONTACT)));   // height of this corner against level
     truck.root.rotation.x = h / 1.785; truck.root.position.y = h / 2; truck.root.updateMatrixWorld();
     truck.pivots.forEach(p => { p.position.y = p.position.z < 0 && p.position.x > 1 ? R - h : R; });       // the front wheel on this side stays on the ground
     const axle = y => R + y - 0.042;
     jack.pose(L < CONTACT ? lerp(0.2, axle(base), sm(L / CONTACT)) : axle(h), A.turn);
-    const gone = T.lowered && T.torqued.length ? sm(A.tq) : 0; jackG.visible = A.jack > 0 && gone < 1; jackG.position.x = -(1 - sm(A.jack) + gone) * 2.2;
+    const gone = T.lowered ? sm(A.tq) : 0; jackG.visible = A.jack > 0 && gone < 1; jackG.position.x = -(1 - sm(A.jack) + gone) * 2.2;
     blocks.forEach((c, i) => { c.visible = A.chock > 0; c.position.x = TK.L + (i ? 1 : -1) * (0.36 + (1 - sm(A.chock * 1.3 - i * 0.3)) * 0.5); });
 
     corner.getWorldPosition(v1); corner.getWorldQuaternion(q1);

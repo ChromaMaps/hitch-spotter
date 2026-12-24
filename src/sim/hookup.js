@@ -29,7 +29,41 @@ function resetLightCheck(h){
   if(h.lightTimer!==null) clearTimeout(h.lightTimer);
   h.lightTimer=null; h.lightT=-1; h.lights=false;
 }
+// One-click jack: 'goal' is where the jack is heading by itself; it eases in and out of each stop.
+const JACK_CLEAR=HK.SEAT+HK.SQUAT+HK.STOWLIFT+0.012, JACK_LOADED=HK.SEAT+0.052;
+function jackStep(dt){
+  const h=S.hook; if(h.goal==null) return;
+  const left=h.goal-h.L, dir=Math.sign(left), was=hookGeom(h), v=Math.min(HK.RATE,0.006+Math.abs(left)*1.6,0.006+Math.abs(h.L-h.from)*2.4);
+  if(Math.abs(left)<=v*dt){ h.L=h.goal; h.goal=null; } else h.L+=dir*v*dt;
+  h.crankPh+=dir*v/HK.RATE*dt*7;
+  const g=hookGeom(h);
+  if(dir>0&&g.seated&&!h.seatedOnce){ h.seatedOnce=true; hlog('ok','Coupler is down on the ball.'); }
+  if(dir<0&&!g.seated&&!h.latched) h.seatedOnce=false;
+  if(g.weight&&!was.weight) hlog('ok','The truck has taken the weight.');
+  if(h.goal==null&&h.then){ const next=h.then; h.then=null; applyHookAction(next); }
+}
+const jackTo=L=>{ const h=S.hook; h.crank=0; h.from=h.L; h.goal=L; };
+/** Undo the last thing done: put the current step back to its start, or reopen the step before it. Never counts as a mistake. */
+function hookBack(){
+  const h=S.hook, g=hookGeom(h); if(!hookOn()||h.goal!=null) return false;
+  if(S.state==='hooked'){ S.state='hookup'; h.done=false; }
+  h.crank=0; h.then=null;
+  if(h.sel) h.sel=null;
+  else if(h.lights||h.lightTimer!==null) resetLightCheck(h);
+  else if(h.cord) h.cord=false;
+  else if(h.inspected) h.inspected=false;
+  else if(h.chainD||h.chainP) h.chainD=h.chainP=null;
+  else if(h.stowed){ h.stowed=false; jackTo(JACK_LOADED); }
+  else if(h.pinned&&h.L>JACK_LOADED+0.004) jackTo(JACK_LOADED);
+  else if(h.pinned) h.pinned=false;
+  else if(h.latched) h.latched=false;
+  else if(h.L>HK.SEAT+0.004) jackTo(HK.SEAT);
+  else if(g.seated||h.L>0.001) jackTo(0);
+  else return false;
+  return true;
+}
 function crankStep(dt){
+  jackStep(dt);
   const h=S.hook; if(S.state!=='hookup'||!h.crank) return;
   if(h.stowed){ h.crank=0; return mistake('crankStowed','The jack is stowed. Swing it down before cranking.'); }
   const g0=hookGeom(h); let L=h.L+h.crank*HK.RATE*dt;
@@ -45,6 +79,10 @@ function crankStep(dt){
 // validated actions. The POV renderer only reads state; it cannot complete steps.
 function act(a,arg){
   const h=S.hook, id=a==='inspect'?'inspect':a;
+  if(S.hook.goal!=null&&a!=='finish'){                                          // the jack is moving by itself: wait for it, hands off
+    if(S.easy||['jack','stow','liftstow','inspect','lights'].includes(a)) return;
+    S.hook.goal=S.hook.then=null; return mistake('pinch','Pinch point: keep your hands off the coupler, chains and cord while the jack is moving.');
+  }
   const visual=['latch','pin','stow','chain','loop','cord','inspect'].includes(a);
   const part=visual&&S.state==='hookup'?hotspots().find(p=>p.id===id&&(arg==null||p.arg===arg)):null;
   const snapshot=()=>[h.latched,h.pinned,h.stowed,h.chainD,h.chainP,h.sel,h.cord,h.inspected,h.log.length];
@@ -63,16 +101,27 @@ function applyHookAction(a,arg){
     case 'latch':
       if(h.latched){ if(h.pinned) return mistake('unlatchPinned','Pull the pin before opening the latch.'); h.latched=false; return hlog('info','Latch opened.'); }
       if(!g.seated) return mistake('latchEarly','Latch can\'t lock: the coupler isn\'t down on the ball yet. Lower the jack first.');
-      h.latched=true; emit('sound','clunk'); return hlog('ok','Coupler latch closed.');
+      h.latched=true; return hlog('ok','Coupler latch closed.');
     case 'pin':
       if(h.pinned){ if(h.stowed) return mistake('unpinStowed','Swing the jack down before pulling the pin.'); h.pinned=false; return hlog('info','Pin pulled.'); }
       if(!h.latched) return mistake('pinEarly','The pin only goes in once the latch is closed.');
-      h.pinned=true; emit('sound','blip',1500,.05,.08); return hlog('ok','Latch pinned.');
+      h.pinned=true; return hlog('ok','Latch pinned.');
+    case 'jack':                                                                  // one click: carry on to the jack's next stop
+      if(h.stowed) return hlog('info','The jack is already stowed.');
+      return jackTo(!g.seated?HK.SEAT:!g.weight?JACK_LOADED:JACK_CLEAR);
+    case 'liftstow':                                                              // one click: foot clear of the ground, then stow
+      if(!(h.latched&&h.pinned)) return mistake('stowEarly','Never stow the jack before the coupler is latched and pinned: the tongue could drop.');
+      if(g.foot>=HK.STOWLIFT) return applyHookAction('stow');
+      h.then='stow'; return jackTo(JACK_CLEAR);
+    case 'cross':                                                                 // one click: both chains, each to the opposite loop
+      if(h.chainD==='P'&&h.chainP==='D') return;
+      if(!g.seated) return mistake('chainsEarly','Get the coupler down on the ball before you reach under for the chains.');
+      h.sel=null; h.chainD='P'; h.chainP='D'; return hlog('ok','Safety chains crossed under the coupler.');
     case 'stow':
       if(h.stowed){ h.stowed=false; return hlog('info','Jack swung back down.'); }
       if(!(h.latched&&h.pinned)) return mistake('stowEarly','Never stow the jack before the coupler is latched and pinned: the tongue could drop.');
       if(g.foot<HK.STOWLIFT) return hlog('info',g.weight?'Keep cranking: lift the jack foot well clear of the ground first.':'The jack is still holding the tongue. Crank until the truck takes the weight.');
-      h.stowed=true; emit('sound','clunk'); return hlog('ok','Jack retracted and stowed.');
+      h.stowed=true; return hlog('ok','Jack retracted and stowed.');
     case 'chain':
       if(h.sel===arg){ h.sel=null; return; }
       if((arg==='D'?h.chainD:h.chainP)){ if(arg==='D') h.chainD=null; else h.chainP=null; return hlog('info',`${arg==='D'?'Driver':'Passenger'}-side chain unhooked.`); }
@@ -84,7 +133,7 @@ function applyHookAction(a,arg){
       { const crossed=h.sel!==arg; emit('sound','blip',1200,.05,.08); hlog(crossed?'ok':'info',`${h.sel==='D'?'Driver':'Passenger'}-side chain hooked to the ${arg==='D'?'driver':'passenger'}-side loop${crossed?' (crossed).':'.'}`); }
       h.sel=null; return;
     case 'cord':
-      resetLightCheck(h); h.cord=!h.cord; if(h.cord){ emit('sound','blip',1100,.05,.08); return hlog('ok','Light cord plugged in, routed above the chains.'); } return hlog('info','Cord unplugged.');
+      resetLightCheck(h); h.cord=!h.cord; if(h.cord){ return hlog('ok','Light cord plugged in, routed above the chains.'); } return hlog('info','Cord unplugged.');
     case 'inspect': h.inspected=true; return hlog('ok','Receiver pin and clip are in place.');
     case 'lights':
       if(!h.cord){ h.lightT=-1; return mistake('noLights','Driver works the brakes and signals: no trailer lights. Plug in the cord.'); }
@@ -119,4 +168,4 @@ function hotspots(){
 }
 // First-person hookup rig. The keyboard and existing buttons still own input.
 
-export { hookGeom, hookOn, lampOn, hlog, mistake, resetLightCheck, crankStep, act, applyHookAction, stepDone, hotspots };
+export { hookBack, hookGeom, hookOn, lampOn, hlog, mistake, resetLightCheck, crankStep, act, applyHookAction, stepDone, hotspots };

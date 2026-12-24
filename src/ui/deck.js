@@ -6,14 +6,13 @@ import { HC, setHookAngle, setView } from '../render/views.js';
 import { HAND, startCamera, stopCamera } from '../input/hands.js';
 import { HEAD } from '../input/head.js';
 import { initAudio, isMuted, setMuted } from '../audio.js';
-import { HK, STEPS } from '../sim/constants.js';
+import { HK } from '../sim/constants.js';
 import { offset } from '../sim/geometry.js';
-import { act, hookGeom, hookOn, hotspots, stepDone } from '../sim/hookup.js';
-import { TIRE_STEPS, tireAct, tireNextStep, tireStepDone } from '../sim/tire.js';
+import { act, hookBack, hookGeom, hookOn, hotspots, stepDone } from '../sim/hookup.js';
+import { TIRE_STEPS, tireAct, tireBack, tireNextStep, tireStepDone } from '../sim/tire.js';
 import { towMetrics } from '../sim/tow.js';
 import { TK } from '../sim/constants.js';
 import { G, S } from '../sim/state.js';
-import { lessonCue } from './coach.js';
 import { chooseDriverView, driveActive, enterTireMode, enterTowMode, goMode } from './controls.js';
 import { $, toast } from './dom.js';
 import { newSetup, restart, setEasy } from './session.js';
@@ -90,14 +89,45 @@ const hold = (b, start, stop) => {
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, end);
   b.addEventListener('contextmenu', e => e.preventDefault());
 };
-const chain = s => act(S.hook.sel ? 'loop' : 'chain', s);
-const hookDo = k => { if (k === 'D' || k === 'P') chain(k); else act(k); };
-all('[data-hk]').forEach(b => {
-  const k = b.dataset.hk, dir = { down: 1, up: -1 }[k];
-  if (dir) hold(b, () => { S.hook.crank = dir; }, () => { if (S.hook.crank === dir) S.hook.crank = 0; });
-  else b.addEventListener('click', () => { initAudio(); hookDo(k); });
+// each hookup step: one click plays it
+const HOOK = [
+  { k: 'seated', name: 'Lower', title: 'Lower the coupler onto the ball', why: 'The jack lets the tongue down until the ball is all the way inside the coupler.', btn: 'Lower the coupler', act: 'jack' },
+  { k: 'weight', name: 'Weight', title: 'Let the truck take the weight', why: 'Keep going a little. The back of the truck settles as the load moves off the jack.', btn: 'Put the weight on', act: 'jack' },
+  { k: 'latched', name: 'Latch', title: 'Close the latch', why: 'The latch grips under the ball. It only closes when the coupler is fully down.', btn: 'Close the latch', act: 'latch', move: 'latch' },
+  { k: 'pinned', name: 'Pin', title: 'Slide the pin through', why: 'It goes in from the side, then its wire swings over. Now the latch cannot bounce open.', btn: 'Slide the pin in', act: 'pin', move: 'pin' },
+  { k: 'stowed', name: 'Jack up', title: 'Lift and stow the jack', why: 'Lift the foot well clear of the ground, then stow it so it cannot drag.', btn: 'Stow the jack', act: 'liftstow' },
+  { k: 'chains', name: 'Chains', title: 'Cross the safety chains', why: 'Each chain goes under the coupler to the opposite side, so they make an X.', btn: 'Show me how', act: 'cross', move: 'chain' },
+  { k: 'inspected', name: 'Receiver', title: 'Check the receiver pin', why: 'This is the pin that holds the ball mount in the truck. Look for the pin and its clip.', btn: 'Pin and clip are in', act: 'inspect' },
+  { k: 'cord', name: 'Cord', title: 'Plug in the light cord', why: 'Run it above the chains so it cannot drag or get pinched.', btn: 'Plug it in', act: 'cord', move: 'cord' },
+  { k: 'lights', name: 'Lights', title: 'Check the lights', why: 'The driver works the brakes, then left, then right. You watch from behind.', btn: 'Start the light check', act: 'lights' },
+];
+const chainCaption = t => t < 0.45 ? ['Orange: driver side chain', 'Down, under the coupler, and up to the loop on the passenger side.'] : t < 0.95 ? ['Blue: passenger side chain', 'The same move the other way: under the coupler to the loop on the driver side.'] : ['That is the X', 'If the coupler ever comes off the ball, the crossed chains catch the tongue.'];
+const hookMoving = () => S.state === 'hookup' && (S.hook.goal != null || S.hook.lightTimer !== null) ? 'jack' : R.world?.trailer.playing(S.hook) || '';
+const hookNow = () => { const p = R.world.trailer.playing(S.hook); return HOOK.find(s => s.k === p) || (S.hook.then ? HOOK[4] : HOOK.find(s => !stepDone(s.k))); };   // the step on show: the one playing, or the next
+let rewind = null;
+function goBack() { if (S.state === 'hooked') $('result').style.display = 'none'; hookBack(); }
+const steps = $('hkSteps'); steps.innerHTML = HOOK.map(s => `<button type="button" data-step="${s.k}"><i></i>${s.name}</button>`).join('');
+steps.addEventListener('click', e => { const b = e.target.closest('button'); if (b && stepDone(b.dataset.step)) { initAudio(); $('result').style.display = 'none'; rewind = b.dataset.step; } b?.blur(); });
+$('hkBack').addEventListener('click', e => { initAudio(); goBack(); e.currentTarget.blur(); });
+$('hkGo').addEventListener('click', e => {
+  initAudio(); e.currentTarget.blur(); rewind = null; if (hookMoving()) return;
+  if (S.state === 'hooked') { S.state = 'run'; return goMode('hookup'); }
+  const s = S.easy && HOOK.find(q => !stepDone(q.k)); act(s ? s.act : 'finish');
 });
+const lastMove = () => { const i = HOOK.findIndex(s => !stepDone(s.k)); return HOOK[(i < 0 ? HOOK.length : i) - 1]?.move; };   // the finished step just before this one, if it can be replayed
+$('hkAlt').addEventListener('click', e => { initAudio(); e.currentTarget.blur(); if (hookMoving()) return; if (!S.easy) act('lights'); else if (lastMove()) R.world.trailer.replay(lastMove()); });
+function hookDeck() {
+  const moving = hookMoving(), now = hookNow(), done = S.state === 'hooked', all9 = HOOK.every(s => stepDone(s.k));
+  if (rewind && S.hook.goal == null) { if (stepDone(rewind)) goBack(); else rewind = null; }
+  steps.hidden = !S.easy; $('hkFree').hidden = S.easy;
+  for (const b of steps.children) { const k = b.dataset.step, cur = !done && now?.k === k; led(b, stepDone(k) && !cur, cur); b.disabled = !stepDone(k); }
+  const go = $('hkGo'), alt = $('hkAlt'), showing = moving && (now?.k === 'chains' ? 'Watch…' : 'Working…');
+  text(go, done ? 'Start again' : showing || (S.easy && !all9 ? now.btn : 'Finish')); go.disabled = !!moving && !done;
+  $('hkBack').disabled = done ? false : S.hook.goal != null || !(S.hook.L > 0.001 || S.hook.inspected);
+  alt.hidden = done || !!moving || (S.easy ? !lastMove() : false); text(alt, S.easy ? 'Watch again' : 'Ask for a light check');
+}
 const busy = () => !!R.world?.tire.playing();
+$('tkBack').addEventListener('click', e => { initAudio(); if (!busy()) tireBack(); e.currentTarget.blur(); });
 function tireDo(k) {                                              // press; jack and lower keep going until release
   const T = S.tire; if (!T || T.done || busy()) return;
   if (k !== 'torque' && tireStepDone(k)) return;
@@ -120,6 +150,7 @@ addEventListener('keydown', e => {
   if (m === 'start') { if (/^[ergnv]$/.test(k)) stop(); return; }
   if (k === 'r' && !e.repeat) { stop(); return reset(); }
   if (['e', 'n', 'g'].includes(k) && m !== 'spotter' && m !== 'driver') { stop(); if (k === 'e' && !e.repeat) difficulty(!S.easy); return; }
+  if (m === 'hookup' && k === 'enter' && !e.target.closest?.('button')) { stop(); if (!e.repeat) $('hkGo').click(); return; }
   if (m === 'tire') {
     if (k === 'v') return stop();
     const s = /^[1-8]$/.test(k) ? TIRE_STEPS[k - 1] : k === 'enter' && !e.target.closest?.('button') ? tireNextStep() : null;
@@ -142,7 +173,7 @@ function label(id, x, y, txt, cls, press, release) {
   text(b.lastChild, txt); attr(b, 'aria-label', id.startsWith('nut') ? `Wheel nut ${txt}` : txt);
   b.disabled = !press; b.hidden = false; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
 }
-function labels(m, tip) {
+function labels(m) {
   for (const b of pool.values()) b._seen = false;
   const w = R.world, W = innerWidth;
   if (m === 'start' && W > 860) {
@@ -152,13 +183,12 @@ function labels(m, tip) {
     }
   }
   if (m === 'hookup' && S.state === 'hookup' && HC.angle) {
-    const ids = { hkDown: 'crank', hkLatch: 'latch', hkPin: 'pin', hkStow: 'stow', hkInspect: 'inspect', hkCord: 'cord' }, h = S.hook;
-    for (const s of hotspots()) {
-      if (S.hook.lightT >= 0) break;
-      const q = w.hotspotScreen(s); if (!q) continue;
-      const cur = S.easy && (s.target || ids[tip?.id] === s.id || (s.id === 'chain' && tip?.id === (s.arg === 'D' ? 'hkChainD' : 'hkChainP') && !h.sel)), txt = s.lab.replace(/ \([^)]*\)$/, '');
-      const dy = s.target ? (s.arg === 'D' ? 17 : -17) : 0;                                                  // the loops are 7 cm apart: spread their markers
-      label(s.id + (s.arg || ''), q[0], q[1] + dy, txt, `${s.done ? 'done' : ''} ${cur ? 'cur' : ''} ${s.sel ? 'sel' : ''}`, s.hold ? () => { h.crank = 1; } : () => act(s.id, s.arg), s.hold ? () => { if (h.crank > 0) h.crank = 0; } : null);
+    const D = { crank: 'jack', stow: 'liftstow', chain: 'cross' }, K = { crank: ['seated', 'weight'], latch: ['latched'], pin: ['pinned'], stow: ['stowed'], chain: ['chains'], inspect: ['inspected'], cord: ['cord'] };
+    const N = { crank: 'Jack crank', latch: 'Latch', pin: 'Latch pin', stow: 'Jack leg', chain: 'Safety chain', inspect: 'Receiver pin', cord: 'Light cord' }, now = hookNow()?.k, still = !hookMoving();
+    if (still || !S.easy) for (const s of hotspots()) {
+      if (S.hook.lightT >= 0 || (s.id === 'crank' && S.hook.pinned)) continue;
+      const q = w.hotspotScreen(s), mine = K[s.id].includes(now); if (!q || (S.easy && !mine && !s.done)) continue;                 // Easy: only the part you need and the ones you have done
+      label(s.id + (s.arg || ''), q[0], q[1], N[s.id], `${s.done ? 'done' : ''} ${S.easy ? mine ? 'cur' : '' : 'named'}`, () => { if (S.easy ? mine && !hookMoving() : !s.done) act(D[s.id] || s.id); });
     }
   }
   if (m === 'tire' && (S.easy || S.tire.lowered)) for (const [id, txt, x, y, z] of w.tire.spots()) {
@@ -172,7 +202,7 @@ function labels(m, tip) {
 
 // ---------- the screen on the deck ----------
 const cmOr = d => d >= 1 ? [d.toFixed(2), 'm'] : [String(Math.round(d * 100)), 'cm'];
-function screen(m, tip) {
+function screen(m) {
   next = null;
   if (m === 'tire') {
     const T = S.tire, w = R.world.tire, now = w.playing(), s = now ? TIRE_STEPS.find(q => q.k === now) : tireNextStep(), wait = T.lowered && w.A.tq < T.torqued.length;
@@ -188,13 +218,13 @@ function screen(m, tip) {
     return [String(d), '°', d < 2 ? 'trailer straight' : `trailer angle, truck turned ${t.gamma > 0 ? 'right' : 'left'}`, t.done ? 'Parked in the bay' : `${k.d.toFixed(1)} m to the bay`, $('towMsg').textContent, t.jackknife ? 'bad' : t.warn ? 'warn' : ''];
   }
   if (m === 'hookup') {
-    const g = hookGeom(), h = S.hook, req = STEPS.filter(s => s.req), done = req.filter(s => stepDone(s.k)).length;
-    const n = h.stowed ? [String(done), `of ${req.length}`, 'steps done'] : g.seated ? [String(Math.round(g.foot * 100)), 'cm', 'jack foot off the ground'] : [String(Math.round((HK.SEAT - h.L) * 1000)), 'mm', 'coupler above the ball'];
+    const g = hookGeom(), h = S.hook, s = hookNow(), p = R.world.trailer.playing(h), done = HOOK.filter(q => stepDone(q.k) && q.k !== p).length;
+    const n = (s?.k === 'seated' || s?.k === 'weight') && !g.seated ? [String(Math.round((HK.SEAT - h.L) * 1000)), 'mm', 'coupler above the ball'] : s?.k === 'stowed' && S.easy ? [String(Math.round(g.foot * 100)), 'cm', 'jack foot off the ground'] : [String(done), 'of 9', 'steps done'];
     if (S.state === 'hooked') return [...n, 'Hookup finished', 'See the results above.'];
     if (h.lightTimer !== null) return [...n, 'Light check running', 'Watch the brake lights, then left, then right.'];
-    if (h.sel) return [...n, S.easy ? tip.title : 'Pick a loop on the truck', 'Loops are on the driver side (1) and the passenger side (2).'];
-    if (!S.easy) return [...n, 'Hook up the trailer', 'You pick the order. Press Done when it is ready to tow.'];
-    return [...n, tip.title, tip.why];
+    if (p === 'chains' && h.chainD) return [...n, ...chainCaption(R.world.trailer.M.chain)];
+    if (!S.easy) return [...n, 'Hook up the trailer', 'You pick the order. Press Finish when it is ready to tow.'];
+    return s ? [...n, s.title, s.why] : [...n, 'Everything is hooked up', 'Walk around it once more, then finish.'];
   }
   const o = offset(), n = [...cmOr(o.d), 'ball to coupler'];
   if (S.state === 'crash') return [...n, 'Contact with the trailer', 'Press Reset to try again.', 'bad'];
@@ -232,18 +262,15 @@ export function deck() {
     Object.assign(R.world.free, { top: hidden ? 0 : st ? phone ? 150 : 40 : VIEWS[m] ? 112 : 66, bottom: st ? phone ? 330 : 60 : dh, left: st && !phone ? 220 : HAND.on && m === 'spotter' && !phone && !hidden && !document.body.classList.contains('camMin') ? 330 : 0 });
     document.documentElement.style.setProperty('--deck', `${dh}px`);
   }
-  const tip = hookOn() ? lessonCue(S.hook, hookGeom(), STEPS.find(s => s.req && !stepDone(s.k))) : null;
-  labels(hidden ? '' : m, tip);
+  labels(hidden ? '' : m);
   if (st) return;
 
-  const [n, u, l, t, p, tone] = screen(m, tip); text($('scN'), n); text($('scU'), u); text($('scL'), l); text($('scT'), t); text($('scP'), p || ''); $('scr').className = tone || '';
+  const [n, u, l, t, p, tone] = screen(m); text($('scN'), n); text($('scU'), u); text($('scL'), l); text($('scT'), t); text($('scP'), p || ''); $('scr').className = tone || '';
   const nb = $('deckNext'); nb.hidden = !next; if (next) { text(nb, next[0]); next = next[1]; }
   if (m === 'hookup') {
-    const h = S.hook, cur = S.easy && S.state === 'hookup' ? tip?.id : '', D = { down: stepDone('weight'), up: h.liftTest, latch: h.latched, pin: h.pinned, stow: h.stowed, D: h.chainD, P: h.chainP, inspect: h.inspected, cord: h.cord, lights: h.lights };
-    const ID = { down: 'hkDown', latch: 'hkLatch', pin: 'hkPin', stow: 'hkStow', D: 'hkChainD', P: 'hkChainP', inspect: 'hkInspect', cord: 'hkCord', lights: 'hkLights', finish: 'hkDone' };
-    all('[data-hk]').forEach(b => { const q = b.dataset.hk; b.classList.toggle('cur', !!cur && ID[q] === cur); b.classList.toggle('done', !!D[q] && ID[q] !== cur); b.classList.toggle('held', (q === 'down' && h.crank > 0) || (q === 'up' && h.crank < 0)); });
-    text(document.querySelector('[data-hk=D] span'), h.sel ? 'Driver loop' : 'Driver chain'); text(document.querySelector('[data-hk=P] span'), h.sel ? 'Pass. loop' : 'Pass. chain');
+    hookDeck();
   } else if (m === 'tire') {
     const now = R.world.tire.playing() || tireNextStep()?.k; all('[data-tk]').forEach(b => { const q = b.dataset.tk; led(b, tireStepDone(q) && q !== now, S.easy && q === now); b.classList.toggle('held', (q === 'jack' && S.tire.pumping > 0) || (q === 'lower' && S.tire.pumping < 0)); });
+    $('tkBack').disabled = busy() || !S.tire.chocked;
   } else all('#kSig .key').forEach(b => led(b, false, false, S.sig[b.dataset.sig]));
 }

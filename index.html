@@ -250,8 +250,12 @@
 <section id="deck" class="ui glass" aria-label="Controls" hidden>
   <div id="scr"><div class="n"><b id="scN"></b><u id="scU"></u><span id="scL"></span></div><div class="t" role="status" aria-live="polite"><h2 id="scT"></h2><p id="scP"></p></div></div>
   <div class="keys" id="kSig"><button type="button" class="sig key " data-sig="back"><i></i><span data-l="back">Come back</span><kbd>↓</kbd></button><button type="button" class="sig key " data-sig="slow"><i></i><span data-l="slow">Slow</span><kbd>Shift</kbd></button><button type="button" class="sig key " data-sig="left"><i></i><span data-l="left">Hitch left</span><kbd>←</kbd></button><button type="button" class="sig key " data-sig="right"><i></i><span data-l="right">Hitch right</span><kbd>→</kbd></button><button type="button" class="sig key " data-sig="fwd"><i></i><span data-l="fwd">Pull ahead</span><kbd>↑</kbd></button><button type="button" class="sig key stop" data-sig="stop"><i></i><span data-l="stop">Stop</span><kbd>Space</kbd></button></div>
-  <div class="keys" id="kHook" hidden><button type="button" class="key" data-hk="down"><i></i><span>Jack down</span><kbd>Hold J</kbd></button><button type="button" class="key" data-hk="up"><i></i><span>Jack up</span><kbd>Hold K</kbd></button><button type="button" class="key" data-hk="latch"><i></i><span>Latch</span><kbd>L</kbd></button><button type="button" class="key" data-hk="pin"><i></i><span>Pin</span><kbd>P</kbd></button><button type="button" class="key" data-hk="stow"><i></i><span>Stow</span><kbd>T</kbd></button><button type="button" class="key" data-hk="D"><i></i><span>Driver chain</span><kbd>1</kbd></button><button type="button" class="key" data-hk="P"><i></i><span>Pass. chain</span><kbd>2</kbd></button><button type="button" class="key" data-hk="inspect"><i></i><span>Receiver</span><kbd>I</kbd></button><button type="button" class="key" data-hk="cord"><i></i><span>Cord</span><kbd>C</kbd></button><button type="button" class="key" data-hk="lights"><i></i><span>Lights</span><kbd>B</kbd></button><button type="button" class="key" data-hk="finish"><i></i><span>Done</span><kbd>Enter</kbd></button></div>
-  <div class="keys" id="kTire" hidden><button type="button" class="key" data-tk="chock"><i></i><span>Block</span><kbd>1</kbd></button><button type="button" class="key" data-tk="break"><i></i><span>Loosen</span><kbd>2</kbd></button><button type="button" class="key" data-tk="jack"><i></i><span>Raise</span><kbd>Hold 3</kbd></button><button type="button" class="key" data-tk="lugsOff"><i></i><span>Nuts off</span><kbd>4</kbd></button><button type="button" class="key" data-tk="swap"><i></i><span>Swap</span><kbd>5</kbd></button><button type="button" class="key" data-tk="lugsOn"><i></i><span>Nuts on</span><kbd>6</kbd></button><button type="button" class="key" data-tk="lower"><i></i><span>Lower</span><kbd>Hold 7</kbd></button><button type="button" class="key" data-tk="torque"><i></i><span>Tighten</span><kbd>8</kbd></button></div>
+  <div id="kHook" hidden>
+    <div id="hkSteps" role="group" aria-label="Hookup steps"></div>
+    <p id="hkFree">Click the parts on the trailer, in the order you would do them.</p>
+    <div class="row"><button type="button" id="hkBack" class="btn">Back</button><button type="button" id="hkGo" class="btn go"></button><button type="button" id="hkAlt" class="btn"></button></div>
+  </div>
+  <div class="keys" id="kTire" hidden><button type="button" class="key back" id="tkBack"><i></i><span>Back</span><kbd>Undo</kbd></button><button type="button" class="key" data-tk="chock"><i></i><span>Block</span><kbd>1</kbd></button><button type="button" class="key" data-tk="break"><i></i><span>Loosen</span><kbd>2</kbd></button><button type="button" class="key" data-tk="jack"><i></i><span>Raise</span><kbd>Hold 3</kbd></button><button type="button" class="key" data-tk="lugsOff"><i></i><span>Nuts off</span><kbd>4</kbd></button><button type="button" class="key" data-tk="swap"><i></i><span>Swap</span><kbd>5</kbd></button><button type="button" class="key" data-tk="lugsOn"><i></i><span>Nuts on</span><kbd>6</kbd></button><button type="button" class="key" data-tk="lower"><i></i><span>Lower</span><kbd>Hold 7</kbd></button><button type="button" class="key" data-tk="torque"><i></i><span>Tighten</span><kbd>8</kbd></button></div>
   <button type="button" id="deckNext" class="key next" hidden></button>
 </section>
 
@@ -266,7 +270,7 @@
 
 <div class="modal" id="helpModal"><div class="card panel">
   <h2>How it works</h2>
-  <p>The screen on the left of the deck says what to do. The light on each key turns lime when that part is done and flashes amber when it is next. You can also click the round markers on the parts.</p>
+  <p>The screen on the left of the deck says what to do. Lime means done. You can also click the round markers on the parts.</p>
   <p><b>Easy</b> shows the next step and starts the truck lined up. <b>Normal</b> gives a random start, hides the steps and lets you get the order wrong. Mistakes are listed at the end.</p>
   <h3>Spot the truck</h3>
   <p>The driver can't see the hitch. You can. The driver does only what your signals say, about half a second later. Stop with the ball within 5 cm of the coupler, then hold <b>Stop</b> for 1 second to park.</p>
@@ -281,11 +285,11 @@
   <h3>Drive it yourself</h3>
   <p>A spotter signals you from the driver's side, in your left mirror. <kbd>Q</kbd> left mirror, <kbd>C</kbd> dash and rear camera, <kbd>E</kbd> right mirror, <kbd>X</kbd> look back. <kbd>T</kbd> turns on webcam head tracking and <kbd>Z</kbd> recentres it.</p>
   <h3>Hook up the trailer</h3>
-  <p>Hold <kbd>J</kbd> to lower the coupler and <kbd>K</kbd> to raise it. Pick up a chain with <kbd>1</kbd> or <kbd>2</kbd>, then pick the loop on the opposite side. Keep your hands off the coupler, chains and cord while the jack is moving: that is a pinch point.</p>
+  <p>Each click plays one step, so you can watch how it is done. <b>Back</b> undoes the last step, and clicking a finished step takes you back to it. <b>Watch again</b> replays the last move. In Normal, click the parts yourself. Keep your hands off the coupler, chains and cord while the jack is moving: that is a pinch point.</p>
   <h3>Back the trailer</h3>
   <p>In reverse the trailer goes the opposite way to the wheel. Small turns, early. Pull ahead whenever the angle gets sharp.</p>
   <h3>Change a tire</h3>
-  <p>Uses the kit stored in the truck: screw jack, handle, wheel wrench and wheel blocks. The jack goes under the rear axle beside the flat, never under the differential. Always check your own truck's manual for its jack points and wheel nut torque. Never put any part of your body under a truck on a jack.</p>
+  <p>Uses the kit stored in the truck: screw jack, handle, wheel wrench and wheel blocks. The jack goes under the rear axle beside the flat, never under the differential. <b>Back</b> undoes the last step. Always check your own truck's manual for its jack points and wheel nut torque. Never put any part of your body under a truck on a jack.</p>
   <h3>Keys for every job</h3>
   <p><kbd>V</kbd> change view · <kbd>R</kbd> reset · <kbd>M</kbd> sound · <kbd>H</kbd> hide the controls · <kbd>F</kbd> full screen. Drag to look around and scroll to zoom.</p>
   <div class="foot"><button class="primary" data-close="helpModal">Got it</button></div>
