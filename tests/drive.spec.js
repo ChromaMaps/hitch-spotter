@@ -23,12 +23,15 @@ test('spotter mode: come back moves the truck toward the trailer', async ({ page
   expect(errors).toEqual([]);
 });
 
+// draw one frame now and wait until it is finished; a page screenshot can wait minutes for its turn on a machine without a graphics card
+const draw = page => page.evaluate(() => { const W = window.__hitch.R.world, gl = W.renderer.getContext(); W.render(0.02); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); });
+
 test('drive mode: park lined up, then hookup keeps the same renderer', async ({ page }) => {
   const errors = await open(page);
   await job(page, 'driver');
   for (const m of ['dash', 'left', 'right', 'rear', 'full', 'outside']) {
     await page.evaluate(m => window.__hitch.setPerspective(m), m);
-    await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__hitch.R.world.render(0.02); });   // draw it here: a page screenshot can wait minutes for a frame on a slow machine
+    await draw(page);
   }
   await page.evaluate(() => window.__hitch.setPerspective('dash'));
   await lineUp(page);
@@ -42,7 +45,7 @@ test('drive mode: park lined up, then hookup keeps the same renderer', async ({ 
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => window.__hitch.S.state)).toBe('hookup');
   await expect(page.locator('body')).toHaveClass(/sw3on/);
-  await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__hitch.R.world.render(0.02); });
+  await draw(page);
   expect(errors).toEqual([]);
 });
 

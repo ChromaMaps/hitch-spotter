@@ -6,6 +6,7 @@ const local = '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 export default defineConfig({
   testDir: 'tests',
   timeout: 120_000,
+  expect: { timeout: 30_000 },                 // a frame can take seconds without a graphics card
   workers: 1,
   use: {
     baseURL: 'http://localhost:4173',
