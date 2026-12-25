@@ -1,4 +1,4 @@
-import '@fontsource-variable/saira/wdth.css';
+import '@fontsource-variable/archivo/wdth.css';
 import './ui/styles.css';
 import './ui/night.css';
 import { deck } from './ui/deck.js';

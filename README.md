@@ -43,10 +43,10 @@ src/
   input/           keys, webcam hand signals (beckon engine), webcam head tracking
   render/
     world.js       Three.js renderer for every view
-    yard.js        the night yard and its work light
+    yard.js        the measuring mat (1 m, 10 cm and 1 cm grid), its edge, cones and light
     guide.js       camera that follows the step you are on
     tire3d.js      tire change: motions and part labels
-    art/           the models, built in code: truck, trailer and worker (blocky), shop.js (detailed tire, wheel, jack and tools)
+    art/           the models, built in code: truck, trailer and worker (blocky), shop.js (detailed tire, wheel, jack and tools), cab.js (smooth cab interior)
     legacy3d.js, top2d.js   old voxel WebGL and 2D canvas: fallback if the world renderer can't start
     models.js      box models for the trailer, props and hookup parts
   ui/
@@ -68,7 +68,7 @@ Every push to `main` runs lint, the sim import check and the Playwright tests, t
 
 1. **Repo and one renderer** (done): modules, tests, Pages; every view drawn by `world.js`.
 2. **New look** (done): smooth low-poly truck, trailer and posable worker built in `src/render/art/`; soft light. Each spotter signal reads in the left mirror (`tests/mirror.spec.js`).
-3. **Night shift** (this release): dark yard, control deck, guided camera, detailed tire change with the truck's own jack, sounds.
+3. **Measuring mat** (this release): grid mat, control deck, guided camera, smooth cab interior, detailed tire change with a scissor jack like the one under a pickup's rear seat, sounds.
 4. **Webcam everywhere:** hand grab, crank and pinch for hookup; optional two-hand steering.
 5. **Scoring:** scenarios, replay, suspension, gamepad.
 

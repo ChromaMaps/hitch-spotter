@@ -1,6 +1,6 @@
 // Tire change safety simulator (pure sim: zero DOM, Three.js, or UI imports).
 // Field procedure for changing a flat rear tire with the kit stored in a Chevrolet or Ford pickup
-// (screw jack, handle, wheel wrench, wheel blocks):
+// (scissor jack, handle, wheel wrench, wheel blocks):
 //   block -> loosen nuts on ground -> jack up -> nuts off -> swap flat for spare
 //   -> nuts on by hand -> lower -> tighten in a star pattern.
 // Order and jack position follow the Silverado and F-150 owner's manuals: block the wheel diagonally
@@ -13,8 +13,8 @@ const STAR_ORDER = [0, 3, 1, 4, 2, 5]; // 6-lug opposite star pattern
 const TIRE_STEPS = [
   { k: 'chock',   key: 'Block',    title: 'Block the opposite wheel',  btn: 'Place wheel blocks',   why: 'Block the wheel diagonally across from the flat, front and back, so the truck cannot roll.' },
   { k: 'break',   key: 'Loosen',   title: 'Loosen the nuts, half a turn', btn: 'Loosen all six',    why: 'Do this while the tire is still on the ground, so the wheel cannot spin.' },
-  { k: 'jack',    key: 'Raise',    title: 'Raise the truck',           btn: 'Jack it up', why: 'Jack under the axle beside the flat, never under the differential. Turn it from behind the bumper.', hold: true },
-  { k: 'lugsOff', key: 'Nuts off', title: 'Take the nuts off',         btn: 'Take nuts off',        why: 'Keep all six on the tool bag, out of the gravel.' },
+  { k: 'jack',    key: 'Raise',    title: 'Raise the truck',           btn: 'Jack it up', why: 'Use the jack from under the rear seat. It goes under the axle beside the flat, never under the differential. Turn it from behind the bumper.', hold: true },
+  { k: 'lugsOff', key: 'Nuts off', title: 'Take the nuts off',         btn: 'Take nuts off',        why: 'Keep all six on the tool bag so none roll away.' },
   { k: 'swap',    key: 'Swap',     title: 'Swap the flat for the spare', btn: 'Swap the wheel',     why: 'Pull the flat straight off the studs. Hang the spare with the valve stem facing out.' },
   { k: 'lugsOn',  key: 'Nuts on',  title: 'Start the nuts by hand',    btn: 'Start nuts by hand',   why: 'Get all six snug so the wheel sits flat on the hub.' },
   { k: 'lower',   key: 'Lower',    title: 'Lower the truck',           btn: 'Let it down', why: 'Put the weight on the tire before the final tightening.', hold: true },
@@ -22,7 +22,7 @@ const TIRE_STEPS = [
 ];
 
 function initTire() {
-  // Position truck cleanly on the gravel pad facing +X (origin at rear axle).
+  // Position truck cleanly on the mat facing +X (origin at rear axle).
   S.tk = { x: 0, y: 0, th: 0, v: 0, d: 0 };
   S.state = 'tire';
   S.stops = 0;

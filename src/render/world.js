@@ -41,9 +41,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;   // once a frame, not once per mirror
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
 const scene = new THREE.Scene();
-{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.2; }
+{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.62; }
 const yard = makeYard(scene);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
 
@@ -57,10 +57,6 @@ scene.add(spotter.root);
 const trailer = makeTrailer();
 scene.add(trailer.root);
 const tire = makeTireRig(scene, truck);
-// the truck's own lights, on the ground around it
-const spotOn = (x, y, z, tx, ty, tz, col, power, far, ang) => { const l = new THREE.SpotLight(col, power, far, ang, 0.7, 1.5); l.position.set(x, y, z); l.target.position.set(tx, ty, tz); truck.root.add(l, l.target); return l; };
-const headlights = [-1, 1].map(s => spotOn(4.9, 1.1, s * 0.74, 9, 0, s * 0.9, '#fff0cf', 26, 9, 0.42));
-const reverseLight = spotOn(-1.12, 1.36, 0, -4, 0.2, 0, '#f4f6ff', 14, 8, 0.95);
 const lamp = s => lampOn({ y: [s < 0 ? -1 : 1, 0] }, {});
 
 // ---------- first-person arms: one pool of capsule limbs ----------
@@ -133,10 +129,10 @@ approachRing.rotation.x = Math.PI / 2; approachRing.renderOrder = 5; scene.add(a
 
 // ---------- target parking bay + cones for Tow mode ----------
 const towBay = new THREE.Group(); towBay.visible = false; scene.add(towBay);
-const bayFillMat = new THREE.MeshBasicMaterial({ color: '#d6f04a', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+const bayFillMat = new THREE.MeshBasicMaterial({ color: '#ff8a3c', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
 const bayFill = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 6.4), bayFillMat);
 bayFill.rotation.x = -Math.PI / 2; bayFill.position.y = 0.03; towBay.add(bayFill);
-const bayEdgeMat = new THREE.LineBasicMaterial({ color: '#d6f04a' });
+const bayEdgeMat = new THREE.LineBasicMaterial({ color: '#ff8a3c' });
 const bayEdge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
   new THREE.Vector3(-1.6, 0.045, -3.2), new THREE.Vector3(1.6, 0.045, -3.2),
   new THREE.Vector3(1.6, 0.045, 3.2), new THREE.Vector3(-1.6, 0.045, 3.2),
@@ -153,7 +149,6 @@ function poseScene(dt, kind) {
   if (start) { dyn.brake = dyn.rev = false; } dyn.beacon = rolling && (t % 0.9) < 0.45;
   truck.root.position.set(tk.x, hookOn() ? g.tz : 0, tk.y); truck.root.rotation.set(0, -tk.th, 0);
   tire.update(dt);
-  headlights.forEach(l => { l.visible = rolling; }); const looking = kind === 'cab' && G.drivePerspective === 'rear'; reverseLight.visible = rolling && (!!dyn.rev || looking); reverseLight.intensity = looking ? 60 : 14; reverseLight.distance = looking ? 14 : 8; reverseLight.target.position.y = looking ? 1 : 0.2;   // looking back at night you put the rear lights on
   truck.update(dt, { speed: tk.v, steer: tk.d, heading: tk.th, inCab: kind === 'cab', dyn, socketOpen: hookOn() && S.hook.cord });
   driver.update(dt, 'sit', t);
   trailer.root.position.set(tr.x, 0, tr.y); trailer.root.rotation.y = -tr.ph;
@@ -176,7 +171,7 @@ function poseScene(dt, kind) {
     towBay.rotation.y = -bay.ph - Math.PI / 2;
     bayFill.scale.set(bay.w / 3.2, bay.l / 6.4, 1);
     const m = towMetrics();
-    bayFillMat.color.set(S.tow.done || m.inside ? '#eaff7a' : '#d6f04a');
+    bayFillMat.color.set(S.tow.done || m.inside ? '#8fe0b8' : '#ff8a3c');
     bayFillMat.opacity = S.tow.done ? 0.30 : m.inside ? 0.26 : 0.12;
   }
   let sp = spotterPose(), sig = hookOn() || S.state === 'tire' ? 'none' : start ? 'back' : spotterSignal();
@@ -197,7 +192,7 @@ function poseScene(dt, kind) {
     const rad = 0.095 + frac * 0.72;
     approachRing.scale.setScalar(rad);
     const locked = od <= PASS;
-    approachRing.material.color.set(locked ? '#eaff7a' : '#d6f04a');
+    approachRing.material.color.set(locked ? '#8fe0b8' : '#ff8a3c');
     approachRing.material.opacity = locked ? 0.96 : 0.45 + (1 - frac) * 0.42;
   }
   const fx = Math.cos(tk.th), fz = Math.sin(tk.th), near = hookOn() || S.state === 'tire';
@@ -330,7 +325,7 @@ let tick = 0;
 const sides = () => ({ both: [-1, 1], left: [-1], right: [1] })[G.drivePerspective] || [];
 const mirScene = new THREE.Scene(), mirCam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10);
 const glassPart = (w, h) => { const rt = makeRT(w, h); const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: rt.texture })); m.position.z = 1; mirScene.add(m); return { rt, m, aspect: w / h }; };
-const panels = {}; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#0c1015', toneMapped: false })); mirScene.add(c); panels[s] = { flat: glassPart(640, 560), wide: glassPart(640, 256), c }; }
+const panels = {}; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#0a2127', toneMapped: false })); mirScene.add(c); panels[s] = { flat: glassPart(640, 560), wide: glassPart(640, 256), c }; }
 function roundRect(x, y, w, h, r) {                                          // with picture coordinates across the whole rectangle
   const p = new THREE.Shape(); p.moveTo(x + r, y); p.lineTo(x + w - r, y); p.quadraticCurveTo(x + w, y, x + w, y + r); p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
   p.lineTo(x + r, y + h); p.quadraticCurveTo(x, y + h, x, y + h - r); p.lineTo(x, y + r); p.quadraticCurveTo(x, y, x + r, y);
@@ -350,7 +345,7 @@ function drawMirrorPanels(w, h) {
   }
   const watch = S.easy && S.state === 'tow' && !S.tow.done ? S.tow.coach?.more : '';
   showGlass(on, false);
-  for (const s of on) panels[s].c.material.color.set(watch === (s < 0 ? 'left' : 'right') ? '#d6f04a' : '#0c1015');
+  for (const s of on) panels[s].c.material.color.set(watch === (s < 0 ? 'left' : 'right') ? '#ff8a3c' : '#0a2127');
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(mirScene, mirCam); renderer.autoClear = true;
 }
 function snap(lx, ly, lz, rx, ry, fov, aspect, rt) {
@@ -364,6 +359,7 @@ function renderMirrors() {
   const on = sides(), back = G.drivePerspective === 'rear', one = on.length === 1, due = n => tick % n === 0;      // glass that is out of sight is not drawn, and small glass is drawn every other frame
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = false;
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = false;
+  scene.background.copy(GLASS_SKY);
   if (!back && due(one ? 8 : 2)) snap(2.86, 2.08, 0, -.06, Math.PI / 2, 40, 320 / 96, RT.rear);
   // tow mirrors look along the truck flank and slightly back toward the trailer + spotter
   for (const s of on) {                                                      // flat glass on top, wide-angle glass below
@@ -376,14 +372,14 @@ function renderMirrors() {
     renderer.setRenderTarget(RT.back); renderer.render(scene, vCam);
     drawGuides(hud, 640, 360, vCam, true); hudT.needsUpdate = true;
   }
-  renderer.setRenderTarget(null);
+  renderer.setRenderTarget(null); scene.background.copy(SKY);
   MIR.rear.visible = MIR.left.visible = MIR.right.visible = MIR.back.visible = MIR.backHud.visible = true;
   if (MIR.leftSpot) MIR.leftSpot.visible = MIR.rightSpot.visible = true;
 }
-let camDrawn = false;
+let camDrawn = false; const SKY = scene.background.clone(), GLASS_SKY = scene.fog.color.clone();                 // the picture in the glass is tone-mapped later, the sky behind it is not
 // Look back: you cannot see the ball over the tailgate, so the rear camera picture sits under the window
 const camPart = (o, z) => { const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ toneMapped: false, ...o })); m.position.z = z; mirScene.add(m); return m; };
-const camPanel = { c: camPart({ color: '#0c1015' }, 0), pic: camPart({ map: RT.back.texture }, 1), hud: camPart({ map: hudT, transparent: true, depthTest: false }, 2) };
+const camPanel = { c: camPart({ color: '#0a2127' }, 0), pic: camPart({ map: RT.back.texture }, 1), hud: camPart({ map: hudT, transparent: true, depthTest: false }, 2) };
 let camKey = '';
 function drawCamPanel(w, h) {
   const x0 = free.left + 12, x1 = w - free.right - 12, y = free.bottom + 14, W = Math.min((x1 - x0) * 0.62, (h - free.top - y) * 0.42 * 16 / 9), H = W * 9 / 16, x = (x0 + x1 - W) / 2, key = [w, h, x, y, W].join();
@@ -552,7 +548,7 @@ function overlay(g, W, H) {
   if (kind === 'full') { drawGuides(g, W, H, camera, true, false); return; }   // the 3D canvas is mirrored by CSS, like a real backup camera
   if (['top', 'guide', 'pov'].includes(kind) && G.started && ['run', 'parked'].includes(S.state)) {
     if (S.guide && S.state === 'run') {                                     // ball path
-      const pts = pathPoints(30, .1); g.setLineDash([8, 7]); g.strokeStyle = 'rgba(214,240,74,.9)'; g.lineWidth = 2.5; g.beginPath(); let pen = false;
+      const pts = pathPoints(30, .1); g.setLineDash([8, 7]); g.strokeStyle = 'rgba(255,164,92,.95)'; g.lineWidth = 2.5; g.beginPath(); let pen = false;
       for (const p of pts) { const q = project(camera, p[2][0], .6, p[2][1], W, H, false); if (!q) { pen = false; continue; } pen ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); pen = true; }
       g.stroke(); g.setLineDash([]);
     }

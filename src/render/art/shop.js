@@ -1,5 +1,5 @@
 // Detailed tire-change models: tire with real tread, alloy wheel, lug nuts, brake and hub, and the
-// kit that comes with a Chevrolet or Ford pickup: screw jack, handle, wheel wrench, wheel blocks, tool bag.
+// kit that comes with the pickup: scissor jack, handle, wheel wrench, wheel blocks, tool bag.
 // All built in code, in metres.
 // A wheel's own frame: axis along z, outside face toward +z.
 import * as THREE from 'three';
@@ -151,33 +151,51 @@ export function makeAxle() {                                 // truck frame: rea
   return shadows(g);
 }
 // ---------- tools ----------
-// The jack stored in the cab: a mechanical screw ("bottle") jack. Its grooved head cradles the axle tube.
-// The handle hooks into the side and runs out behind the bumper, where the wheel wrench turns it.
-const WL = 0.19;                                              // reach of the wrench when it turns the handle
+// The jack that comes with the truck: a stamped steel scissor jack, kept with its handle and wheel wrench under the rear seat.
+// Two arms on each side fold up as the screw pulls them together. The handle hooks into the end of the screw, rises out behind
+// the bumper to hand height, and the wheel wrench turns it there, well clear of the ground.
+const ARM = 0.24, HAND = 0.43, REACH = 1.62, CRANK = 0.17;       // arm length; height of the turning hand; length of the handle; reach of the wrench on it
 export function makeJack() {
-  const root = new THREE.Group(), BODY = phys('#23272b', { metalness: 0.35, roughness: 0.48, clearcoat: 0.35 }), ZINC = phys('#c9b87a', { metalness: 0.85, roughness: 0.36 });
-  root.add(rbox(-0.075, 0.075, 0, 0.012, -0.062, 0.062, BODY, 0.005, 3));
-  const lathe = (pts, m, seg = 40) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg), m);
-  root.add(lathe([[0, 0.012], [0.056, 0.012], [0.054, 0.022], [0.046, 0.05], [0.041, 0.1], [0.039, 0.165], [0.044, 0.168], [0.044, 0.184], [0.034, 0.188], [0, 0.188]], BODY));
-  for (const s of [-1, 1]) root.add(rbox(-0.004, 0.004, 0.012, 0.1, s * 0.04, s * 0.058, BODY, 0.002, 1));   // cast ribs
-  root.add(rbox(-0.085, -0.03, 0.036, 0.092, -0.027, 0.027, BODY, 0.01, 3), tube([-0.105, 0.064, 0], [-0.08, 0.064, 0], 0.014, ZINC, 20));   // gear housing and input
-  const eye = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.004, 8, 20), ZINC); eye.position.set(-0.117, 0.064, 0); root.add(eye);
-  root.add(rbox(0.0385, 0.0405, 0.085, 0.145, -0.019, 0.019, mat('#e8c23c', { rough: 0.6 }), 0.001, 1));      // warning label
-  const outer = new THREE.Group(), inner = new THREE.Group(); root.add(outer, inner);
-  const thread = (r, h) => { const p = [[0, 0]]; for (let y = 0; y < h; y += 0.004) p.push([r, y], [r * 0.9, y + 0.002]); p.push([0, h]); return lathe(p, STEEL, 28); };
-  const t1 = thread(0.026, 0.15), t2 = thread(0.017, 0.15); outer.add(t1); inner.add(t2);
-  const head = new THREE.Group(); head.position.y = 0.15; inner.add(head);                                     // grooved head: two lips along z hold the round axle
-  head.add(rbox(-0.036, 0.036, -0.004, 0.008, -0.03, 0.03, BODY, 0.003), rbox(-0.036, -0.024, 0.004, 0.026, -0.03, 0.03, BODY, 0.004), rbox(0.024, 0.036, 0.004, 0.026, -0.03, 0.03, BODY, 0.004));
-  const drive = new THREE.Group(); drive.position.set(-0.117, 0.064, 0); root.add(drive);                       // handle, two extensions and the wrench, turning together
-  const ROD = phys('#2b2f33', { metalness: 0.7, roughness: 0.42 }), end = -1.5;
+  const root = new THREE.Group(), G = () => new THREE.Group(), BODY = phys('#1d2023', { metalness: 0.4, roughness: 0.46, clearcoat: 0.4 }), ZINC = phys('#c9bd8c', { metalness: 0.85, roughness: 0.36 }), ROD = phys('#2b2f33', { metalness: 0.7, roughness: 0.42 });
+  const pin = (x, y, w, m = ZINC) => tube([x, y, -w], [x, y, w], 0.0085, m, 16);
+  root.add(rbox(-0.095, 0.095, 0, 0.007, -0.06, 0.06, BODY, 0.003, 2), rbox(-0.095, -0.087, 0, 0.016, -0.06, 0.06, BODY, 0.003, 2), rbox(0.087, 0.095, 0, 0.016, -0.06, 0.06, BODY, 0.003, 2));   // folded base plate
+  for (const s of [-1, 1]) root.add(sidePlate([[-0.045, 0.004], [0.045, 0.004], [0.034, 0.042], [-0.034, 0.042]], s * 0.036 - 0.0025, s * 0.036 + 0.0025, BODY, [], 0.001), pin(s * 0.018, 0.028, 0.041));
+  // one arm: a pressed channel, wide at the screw, with gear teeth at the pivot end so both arms move together
+  const arm = (w, flip) => {
+    const g = G(), out = [[-0.012, -0.017], [0.02, -0.02], [ARM - 0.03, -0.023], [ARM + 0.012, -0.017], [ARM + 0.018, 0], [ARM + 0.012, 0.017], [ARM - 0.03, 0.023], [0.02, 0.02], [-0.012, 0.017], [-0.02, 0.008], [-0.015, 0], [-0.02, -0.008]];
+    for (const s of [-1, 1]) g.add(sidePlate(out, s * w - 0.002, s * w + 0.002, BODY, [], 0.001));
+    g.add(rbox(0.03, ARM - 0.045, flip * 0.021 - 0.002, flip * 0.021 + 0.002, -w, w, BODY, 0.0015, 1), rbox(0.075, 0.15, -0.006, 0.006, w + 0.001, w + 0.004, BODY, 0.002, 1)); return shadows(g);
+  };
+  const low = [arm(0.03, -1), arm(0.03, -1)], top = [arm(0.025, 1), arm(0.025, 1)]; low.concat(top).forEach(g => root.add(g));
+  const head = G(); root.add(head);                                                                            // saddle: two lips along z hold the round axle
+  for (const s of [-1, 1]) head.add(sidePlate([[-0.03, -0.034], [0.03, -0.034], [0.04, 0], [-0.04, 0]], s * 0.034 - 0.0025, s * 0.034 + 0.0025, BODY, [], 0.001), pin(s * 0.018, -0.024, 0.039));
+  head.add(rbox(-0.045, 0.045, -0.006, 0.001, -0.038, 0.038, BODY, 0.002, 2), rbox(-0.045, -0.034, -0.002, 0.02, -0.038, 0.038, BODY, 0.003, 2), rbox(0.034, 0.045, -0.002, 0.02, -0.038, 0.038, BODY, 0.003, 2));
+  const nuts = [G(), G()]; nuts.forEach(g => { g.add(tube([0, 0, -0.042], [0, 0, 0.042], 0.0165, ZINC, 22)); root.add(g); });   // the cross pins the screw runs through
+  const screw = G(), p = [[0, -0.02]]; for (let y = 0.03; y < 0.53; y += 0.005) p.push([0.0078, y], [0.0062, y + 0.0025]); p.push([0, 0.53]);
+  const th = new THREE.Mesh(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), 18), STEEL); th.rotation.z = -Math.PI / 2;
+  const eye = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0042, 8, 22), ZINC); eye.position.x = -0.047; eye.rotation.x = Math.PI / 2;
+  screw.add(th, tube([-0.034, 0, 0], [-0.016, 0, 0], 0.0125, ZINC, 20), eye); root.add(screw);
+  const lean = G(), drive = G(); lean.add(drive); root.add(lean);                                              // the handle leans up from the screw; everything on it turns together
   const hook = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.004, 8, 18, 4.4), ROD); hook.rotation.y = Math.PI / 2; hook.position.x = -0.006; drive.add(hook);
-  drive.add(tube([-0.018, 0, 0], [end, 0, 0], 0.0062, ROD, 12));
-  for (const x of [-0.5, -0.98]) drive.add(tube([x - 0.035, 0, 0], [x + 0.035, 0, 0], 0.0098, ZINC, 14));       // couplings
-  drive.add(tube([end - 0.02, 0, 0], [end + 0.05, 0, 0], 0.013, ROD, 16), tube([end - 0.012, 0, 0], [end - 0.012, WL, 0], 0.0085, ROD, 14), tube([end - 0.012, WL, 0], [end - 0.15, WL, 0], 0.0085, ROD, 14), tube([end - 0.05, WL, 0], [end - 0.15, WL, 0], 0.0135, BLACK, 16));
+  drive.add(tube([-0.018, 0, 0], [-REACH, 0, 0], 0.0066, ROD, 12)); for (const x of [-0.56, -1.08]) drive.add(tube([x - 0.035, 0, 0], [x + 0.035, 0, 0], 0.0102, ZINC, 14));   // three pieces, joined
+  const e = -REACH; drive.add(tube([e - 0.02, 0, 0], [e + 0.05, 0, 0], 0.0135, ROD, 16), tube([e - 0.012, 0, 0], [e - 0.012, CRANK, 0], 0.009, ROD, 14), tube([e - 0.012, CRANK, 0], [e - 0.15, CRANK, 0], 0.009, ROD, 14), tube([e - 0.045, CRANK, 0], [e - 0.15, CRANK, 0], 0.0145, BLACK, 16));
   shadows(root);
-  // h = height of the head that carries the axle; turn = handle angle (radians)
-  function pose(h, turn = 0) { const up = Math.max(0, h - 0.2); outer.position.y = 0.045 + Math.min(0.12, up * 0.55); inner.position.y = h - 0.158; drive.rotation.x = turn; }
-  return { root, pose, moving: [outer, inner, drive], handleEnd: [end - 0.25, 0.1] };
+  /** h = height of the saddle; turn = handle angle (radians); used = the handle is on */
+  function pose(h, turn = 0, used = true) {
+    const y0 = 0.028, y1 = h - 0.024, ym = (y0 + y1) / 2, w = Math.sqrt(Math.max(0.0004, ARM * ARM - ((y1 - y0) / 2) ** 2)), a = Math.atan2(ym - y0, w);
+    [1, -1].forEach((s, i) => {
+      low[i].position.set(s * 0.018, y0, 0); low[i].rotation.set(0, 0, s > 0 ? a : Math.PI - a); top[i].position.set(s * 0.018, y1, 0); top[i].rotation.set(0, 0, s > 0 ? -a : Math.PI + a);
+      nuts[i].position.set(s * (w + 0.018), ym, 0);
+    });
+    head.position.y = h; screw.position.set(-(w + 0.018), ym, 0); screw.rotation.x = turn;
+    lean.visible = used; lean.position.set(-(w + 0.065), ym, 0); lean.rotation.z = -Math.asin((HAND - ym) / REACH); drive.rotation.x = turn;
+  }
+  return { root, pose, moving: [...low, ...top, head, ...nuts, screw, lean, drive], hand: [-REACH - 0.36, HAND] };
+}
+/** The handle in its three pieces, as it is stored. */
+export function makeHandle() {
+  const g = new THREE.Group(), ROD = phys('#2b2f33', { metalness: 0.7, roughness: 0.42 }), Z = phys('#c9bd8c', { metalness: 0.85, roughness: 0.36 });
+  for (let i = 0; i < 3; i++) g.add(tube([-0.27, 0.018, i * 0.028], [0.27, 0.018, i * 0.028], 0.0066, ROD, 12), tube([0.2, 0.018, i * 0.028], [0.27, 0.018, i * 0.028], 0.0102, Z, 14)); return shadows(g);
 }
 export function makeChock() {
   const g = new THREE.Group(), M = new THREE.MeshStandardMaterial({ color: '#f07d1a', roughness: 0.74 });
@@ -197,7 +215,7 @@ export function makeWrench() {                               // wheel wrench fro
   g.add(tube([0.395, 0, 0.1], [0.42, 0, 0.1], 0.0125, W, 16), rbox(0.415, 0.45, -0.011, 0.011, 0.096, 0.104, W, 0.003, 2));   // flattened tip for wheel covers
   return shadows(g);
 }
-export function makeToolBag() {                              // vinyl tool roll, opened on the ground, to keep the nuts out of the gravel
+export function makeToolBag() {                              // vinyl tool roll, opened on the ground, to keep the nuts together
   const g = new THREE.Group(), V = mat('#2a3442', { rough: 0.92 }), E = mat('#d8752a', { rough: 0.8 });
   g.add(rbox(-0.33, 0.33, 0, 0.007, -0.17, 0.17, V, 0.003, 2), rbox(-0.33, 0.33, 0.004, 0.0095, -0.17, -0.158, E, 0.002, 1), rbox(-0.33, 0.33, 0.004, 0.0095, 0.158, 0.17, E, 0.002, 1));
   for (const x of [-0.12, 0.1]) g.add(rbox(x - 0.002, x + 0.002, 0.004, 0.0085, -0.15, 0.15, E, 0.001, 1));

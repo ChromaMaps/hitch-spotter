@@ -21,7 +21,8 @@ export function makeTireRig(scene, truck) {
   const good = pack(shop.makeWheel()), holder = { good: new THREE.Group(), flat: new THREE.Group() };
   holder.good.add(good); holder.flat.add(pack(shop.makeWheel({ flat: true }))); rig.add(holder.good, holder.flat);
   const nuts = Array.from({ length: 6 }, () => { const n = shop.makeNut(); rig.add(n); return n; });
-  const jack = shop.makeJack(), jackG = new THREE.Group(); jackG.add(pack(jack.root, jack.moving)); jackG.position.z = JZ; rig.add(jackG);
+  const jack = shop.makeJack(), jackG = new THREE.Group(); jackG.add(pack(jack.root, jack.moving)); rig.add(jackG);
+  const rods = pack(shop.makeHandle()); rods.position.set(-0.62, 0.008, -1.3); rods.rotation.y = -0.06; rig.add(rods);
   const blocks = [-1, 1].map(s => { const c = pack(shop.makeChock()); c.rotation.y = s < 0 ? 0 : Math.PI; c.position.z = 0.9; rig.add(c); return c; });
   const bag = pack(shop.makeToolBag()); bag.position.set(-0.66, 0, -1.5); bag.rotation.y = -0.1; rig.add(bag);
   const wrench = pack(shop.makeWrench()); rig.add(wrench);
@@ -65,8 +66,9 @@ export function makeTireRig(scene, truck) {
     truck.root.rotation.x = h / 1.785; truck.root.position.y = h / 2; truck.root.updateMatrixWorld();
     truck.pivots.forEach(p => { p.position.y = p.position.z < 0 && p.position.x > 1 ? R - h : R; });       // the front wheel on this side stays on the ground
     const axle = y => R + y - 0.042;
-    jack.pose(L < CONTACT ? lerp(0.2, axle(base), sm(L / CONTACT)) : axle(h), A.turn);
-    const gone = T.lowered ? sm(A.tq) : 0; jackG.visible = A.jack > 0 && gone < 1; jackG.position.x = -(1 - sm(A.jack) + gone) * 2.2;
+    const gone = T.lowered ? sm(A.tq) : 0, under = sm(A.jack) * (1 - gone), on = under > 0.97;                    // from the kit beside the wheel to its place under the axle, and back
+    jack.pose(L < CONTACT ? lerp(lerp(0.13, 0.2, under), axle(base), sm(L / CONTACT)) : axle(h), A.turn, on); rods.visible = !on;
+    { const a = sm(under / 0.55), b = sm((under - 0.45) / 0.55); jackG.position.set(lerp(-1.25, -0.8, a) + 0.8 * b, Math.sin(Math.min(1, under * 1.4) * Math.PI) * 0.05, lerp(-1.45, JZ, a)); jackG.rotation.y = (1 - b) * 0.5; }
     blocks.forEach((c, i) => { c.visible = A.chock > 0; c.position.x = TK.L + (i ? 1 : -1) * (0.36 + (1 - sm(A.chock * 1.3 - i * 0.3)) * 0.5); });
 
     corner.getWorldPosition(v1); corner.getWorldQuaternion(q1);
@@ -90,7 +92,7 @@ export function makeTireRig(scene, truck) {
         ang = loosen ? 0.35 + sm((turning - 0.25) / 0.45) * 0.8 : 0.5 - sm((turning - 0.2) / 0.55) * 0.9;
       }
     });
-    wrench.visible = !(A.jack > 0 && jackG.visible && T.broken && !T.lowered && A.brk >= 6);                    // while the jack is in use the wrench is on its handle
+    wrench.visible = !on || T.lowered;                    // while the jack is in use the wrench is on its handle
     if (at) { wrench.position.copy(at); wrench.quaternion.copy(q1).multiply(q2.setFromAxisAngle(AX, ang)); }
     else { wrench.position.set(bag.position.x - 0.2, 0.022, bag.position.z + 0.1); wrench.quaternion.copy(qe(-Math.PI / 2, 0, 0.12)); }
     return h;
@@ -101,7 +103,7 @@ export function makeTireRig(scene, truck) {
   function spots() {
     const T = S.tire, now = playing() || tireNextStep()?.k, out = []; if (!T) return out;
     if (now === 'chock') out.push(['chock', 'Wheel blocks', 3.34, 0.2, 0.95]);
-    if (now === 'jack' || now === 'lower') out.push([now, 'Turn the jack here', -1.78, 0.2, JZ], ['info', 'Under the axle, beside the flat', 0, R - 0.07 + truck.root.position.y, JZ]);
+    if (now === 'jack' || now === 'lower') out.push([now, 'Turn the jack here', jack.hand[0], jack.hand[1], JZ], ['info', 'Under the axle, beside the flat', 0, R - 0.07 + truck.root.position.y, JZ]);
     if (now === 'lugsOff' || now === 'lugsOn') out.push([now, 'Nuts', bag.position.x, 0.03, bag.position.z]);
     if (now === 'swap') { const p = holder.good.position; out.push(['swap', 'Spare', p.x + 0.2, p.y + 0.3, p.z - 0.15]); }
     if (T.lowered && !T.done) for (let i = 0; i < 6; i++) { const [x, y] = lugAt(i); v2.set(x * 1.62, y * 1.62, FACE + 0.03); corner.localToWorld(v2); out.push(['nut' + i, String(STAR_ORDER.indexOf(i) + 1), v2.x, v2.y, v2.z]); }

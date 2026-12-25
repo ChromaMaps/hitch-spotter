@@ -68,7 +68,7 @@ export function makeWorker({ hat = PAL.yellow, vest = PAL.vest, seated = false }
   const SKIN = mat('#d9a47c', { rough: 0.78 });
   const HAIR = mat('#4b3828', { rough: 0.9 });
   const EYE = mat('#16191c', { rough: 0.4 });
-  const GLASS = mat('#25333d', { rough: 0.18, metal: 0.25 });
+  const GLASS = mat('#2a3a44', { rough: 0.4 }), WHITE = mat('#f6f4ee', { rough: 0.5 }), LENS = mat('#cfeaf2', { rough: 0.08, opacity: 0.2 }), MOUTH = mat('#9a5f45', { rough: 0.8 });
   const GLOVE = mat('#f2c83a', { rough: 0.72 });
   const BOOT = mat('#3d2b1f', { rough: 0.88 });
   const BELT = mat('#23282d', { rough: 0.65 });
@@ -103,9 +103,15 @@ export function makeWorker({ hat = PAL.yellow, vest = PAL.vest, seated = false }
   box(0.18, 0.14, 0.035, -0.05, 0.20, 0.162, HAIR, head);           // sideburn R
   box(0.18, 0.14, 0.035, -0.05, 0.20, -0.162, HAIR, head);          // sideburn L
   box(0.03, 0.05, 0.055, 0.168, 0.14, 0, SKIN, head);               // nose
-  box(0.022, 0.055, 0.055, 0.164, 0.19, -0.075, EYE, head);         // left eye
-  box(0.022, 0.055, 0.055, 0.164, 0.19, 0.075, EYE, head);          // right eye
-  box(0.026, 0.068, 0.28, 0.172, 0.195, 0, GLASS, head);            // safety sunglasses visor
+  for (const z of [-0.075, 0.075]) {                                // two eyes: white, a dark pupil, and a clear safety lens in front
+    box(0.012, 0.058, 0.072, 0.161, 0.178, z, WHITE, head);
+    box(0.012, 0.046, 0.036, 0.165, 0.178, z * 0.93, EYE, head);
+    const lens = box(0.006, 0.084, 0.115, 0.187, 0.18, z, LENS, head); lens.castShadow = false;
+    box(0.2, 0.012, 0.01, 0.086, 0.208, Math.sign(z) * 0.166, GLASS, head);                       // arm of the glasses
+  }
+  box(0.012, 0.011, 0.27, 0.187, 0.224, 0, GLASS, head);            // top rim
+  box(0.012, 0.01, 0.036, 0.187, 0.212, 0, GLASS, head);            // bridge
+  box(0.012, 0.012, 0.09, 0.163, 0.08, 0, MOUTH, head);
 
   // blocky Slope Walk hard hat: wide brim + tall square dome + top ridge
   box(0.46, 0.038, 0.43, 0.035, 0.315, 0, HAT, head);               // front-biased brim

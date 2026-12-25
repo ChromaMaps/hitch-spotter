@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, ownMat, PAL, rbox, tube, arc, pack, shadows, plate, sidePlate, circle, hex, wire } from './kit.js';
+import { makeCab } from './cab.js';
 import { makeAxle, makeNutRing, makeWheel } from './shop.js';
 import { TK, LOOP, SOCKET } from '../../sim/constants.js';
 
@@ -107,14 +108,6 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
     [1.8, 0.24, 0.46, 0, 1.48, 0.88, S], [1.82, 0.03, 0.48, 0, 1.615, 0.88, '#c3c9cd'],                                    // recessed toolbox (doesn't block rear window)
     [0.5, 0.3, 0.36, 0.45, 1.5, 2.3, '#d9483b'], [0.52, 0.06, 0.38, 0.45, 1.68, 2.3, '#f1f2ee'],                          // red fuel can
     ...[-1, 1].flatMap(sx => [[0.26, 0.3, 0.03, sx * 0.86, 0.5, -1.3, K], [0.26, 0.3, 0.03, sx * 0.86, 0.5, 2.42, K]]),   // mud flaps
-    [1.82, 0.22, 0.32, 0, 1.44, -1.16, '#2d3338'],                                                                        // lower dash core
-    // bolstered front bucket seats, headrests + metal posts, B-pillar seatbelts
-    ...[-1, 1].flatMap(sx => [
-      [0.56, 0.13, 0.52, sx * 0.45, 0.94, -0.20, I], [0.56, 0.68, 0.13, sx * 0.45, 1.32, 0.14, I], [0.30, 0.16, 0.11, sx * 0.45, 1.75, 0.16, '#2d3439'],
-      [0.024, 0.10, 0.024, sx * 0.45 - 0.08, 1.66, 0.155, S], [0.024, 0.10, 0.024, sx * 0.45 + 0.08, 1.66, 0.155, S],     // headrest posts
-      [0.06, 0.15, 0.48, sx * 0.45 - 0.25, 0.99, -0.20, '#32393f'], [0.06, 0.15, 0.48, sx * 0.45 + 0.25, 0.99, -0.20, '#32393f'],
-      [0.03, 0.44, 0.03, sx * 0.87, 1.72, -0.30, '#181c20'],
-    ]),
   ], paintMat));
 
   // side panels with real wheel openings, faceted to match the truck's blocky style
@@ -133,11 +126,10 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
 
   // raked A-pillars + interior grab handles
   const aPillarGeo = new THREE.BoxGeometry(0.08, 0.72, 0.085);
-  const aGrabGeo = new THREE.BoxGeometry(0.032, 0.30, 0.032);
-  const grabMat = mat('#262b30', { rough: 0.75 });
+  const grabMat = mat('#4b535a', { rough: 0.78 });
   for (const sx of [-1, 1]) {
     const ap = new THREE.Mesh(aPillarGeo, paintMat); ap.position.set(sx * 0.92, 1.88, -1.19); ap.rotation.x = 0.44; ap.castShadow = true; g.add(ap);
-    const ag = new THREE.Mesh(aGrabGeo, grabMat); ag.position.set(sx * 0.855, 1.86, -1.14); ag.rotation.x = 0.44; g.add(ag);
+    const ag = tube([sx * 0.855, 1.72, -1.2], [sx * 0.855, 1.99, -1.073], 0.015, grabMat, 16); g.add(ag);
   }
 
   // glass panes: raked windshield (+ sun strip), side door windows, unobstructed rear cab window
@@ -163,65 +155,16 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
     rev[s].position.set(s * 0.92, 1.36, 2.93); g.add(rev[s]);
   }
 
-  // steering wheel (Slope Walk placement & spoke design)
+  // steering wheel and the rest of the inside: smooth parts from cab.js
   const steerWheel = new THREE.Group();
   steerWheel.position.set(-0.45, 1.50, -0.76);
   steerWheel.rotation.x = -0.36;
   g.add(steerWheel);
-  const swMat = mat('#1d2124', { rough: 0.7 });
-  steerWheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.026, 8, 24), swMat));
-  steerWheel.add(new THREE.Mesh(vox([
-    [0.34, 0.03, 0.03, 0, 0, 0, '#1d2124'],
-    [0.03, 0.2, 0.03, 0, -0.09, 0, '#1d2124'],
-    [0.1, 0.1, 0.05, 0, 0, 0.01, '#2e3438'],
-  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 })));
-
-  // ---- cab interior: Slope Walk's sculpted dash, trailer brake controller, VHF radio, console, mug, hard hat, clipboard ----
-  const cabInt = new THREE.Mesh(vox([
-    [1.84, 0.055, 0.38, 0, 1.56, -1.15, '#2a2f33'], [0.48, 0.04, 0.14, -0.45, 1.675, -1.01, '#23272b'],                   // dash top + gauge hood
-    [0.44, 0.34, 0.06, 0, 1.35, -0.99, '#23282d'], [0.30, 0.022, 0.012, 0, 1.33, -0.958, '#4fd1c5'],                      // centre stack bezel + climate bar
-    ...[-0.09, 0, 0.09].map(x => [0.038, 0.038, 0.03, x, 1.255, -0.952, '#8d969b']),                                      // climate knobs
-    [0.048, 0.048, 0.03, -0.175, 1.26, -0.955, '#b9bec2'],                                                                // 4x4 selector dial
-    [0.075, 0.04, 0.04, -0.275, 1.26, -0.96, '#1a1e22'], [0.045, 0.016, 0.01, -0.275, 1.265, -0.938, '#4fd1c5'],          // trailer brake controller
-    ...[-0.76, 0.76, -0.26, 0.28].map(x => [0.10, 0.05, 0.022, x, 1.44, -0.955, '#16191c']),                              // dash air vents
-    [0.44, 0.20, 0.04, 0.54, 1.28, -1.00, '#33393e'], [0.12, 0.025, 0.02, 0.54, 1.36, -0.975, '#8d969b'],                 // glovebox + latch
-    [0.34, 0.26, 0.96, 0, 1.00, -0.40, '#2c3135'], [0.31, 0.06, 0.36, 0, 1.15, -0.05, '#3d454b'],                         // centre console + armrest
-    [0.088, 0.015, 0.088, -0.075, 1.135, -0.42, '#14171a'], [0.088, 0.015, 0.088, 0.075, 1.135, -0.42, '#14171a'],        // cupholders
-    [0.072, 0.16, 0.072, -0.075, 1.21, -0.42, '#aeb7bd'], [0.078, 0.028, 0.078, -0.075, 1.295, -0.42, '#1c2024'],         // stainless travel mug
-    // 2-way VHF field radio + handset
-    [0.15, 0.06, 0.14, 0.29, 1.25, -0.96, '#1c2024'], [0.085, 0.026, 0.01, 0.29, 1.255, -0.888, '#2aff6a'],
-    [0.048, 0.088, 0.036, 0.25, 1.39, -0.94, '#171a1d'], [0.02, 0.02, 0.02, 0.25, 1.44, -0.94, '#d8261d'],
-    // steering column + stalks + footwell pedals
-    [0.06, 0.06, 0.26, -0.45, 1.50, -0.88, '#1d2124'], [0.16, 0.018, 0.018, -0.58, 1.52, -0.83, '#16191c'], [0.14, 0.018, 0.018, -0.32, 1.52, -0.83, '#16191c'],
-    [0.11, 0.07, 0.025, -0.43, 0.97, -1.16, '#1a1e22'], [0.025, 0.24, 0.025, -0.43, 1.10, -1.18, '#6a7278'],
-    [0.055, 0.14, 0.02, -0.28, 0.94, -1.18, '#1a1e22'], [0.10, 0.18, 0.03, -0.76, 0.91, -1.18, '#23282d'],
-    // door cards, armrests, latches, window switches, speakers
-    ...[-1, 1].flatMap(sx => [
-      [0.05, 0.52, 1.44, sx * 0.90, 1.28, -0.35, '#3a4146'], [0.085, 0.055, 0.66, sx * 0.86, 1.36, -0.30, '#2c3135'],
-      [0.04, 0.04, 0.10, sx * 0.87, 1.45, -0.55, '#b9bec2'], [0.045, 0.025, 0.14, sx * 0.855, 1.395, -0.46, '#16191c'],
-      [0.02, 0.18, 0.20, sx * 0.875, 1.06, -0.64, '#1c2024'],
-    ]),
-    // headliner, overhead map-light console, sun visors, rearview housing
-    [1.78, 0.02, 1.62, 0, 2.185, -0.21, '#cfcbc0'], [0.22, 0.045, 0.36, 0, 2.16, -0.78, '#2c3237'],
-    ...[-0.05, 0.05].map(x => [0.04, 0.015, 0.04, x, 2.135, -0.84, '#fff0c2']),
-    ...[-0.45, 0.45].map(x => [0.46, 0.02, 0.18, x, 2.165, -0.96, '#cfc8b5']),
-    [0.22, 0.06, 0.022, 0, 2.08, -1.04, '#16191c'], [0.025, 0.08, 0.025, 0, 2.14, -1.04, '#16191c'],
-    // lower convex blind-spot mirror strips replaced by live planes below
-    // rubber floor mats, dash notebook (flush on dash), passenger hard hat & field clipboard
-    ...[-0.45, 0.45].map(x => [0.62, 0.016, 0.74, x, 0.79, -0.76, '#1a1d20']), [0.13, 0.018, 0.28, -0.20, 1.588, -1.18, '#f2c300'],
-    [0.22, 0.04, 0.26, 0.46, 1.03, -0.24, '#f2c300'], [0.18, 0.10, 0.20, 0.46, 1.09, -0.24, '#f2c300'],
-    [0.22, 0.018, 0.28, 0.44, 1.02, -0.46, '#8b5e34'], [0.18, 0.01, 0.23, 0.44, 1.031, -0.46, '#eef2f5'],
-  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-  cabInt.receiveShadow = true;
-  g.add(cabInt);
+  const cab = makeCab(); g.add(cab.root); steerWheel.add(cab.steer);
 
   // animated console shifter + windshield wipers
-  const shifter = new THREE.Group(); shifter.position.set(0, 1.13, -0.62); g.add(shifter);
-  shifter.add(new THREE.Mesh(vox([
-    [0.10, 0.03, 0.14, 0, 0.01, 0, '#181c20'],
-    [0.028, 0.20, 0.028, 0, 0.10, 0, '#16191c'],
-    [0.062, 0.062, 0.085, 0, 0.21, 0, '#b9bec2'],
-  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 })));
+  const shifter = new THREE.Group(); shifter.position.set(0, 1.12, -0.62); g.add(shifter);
+  shifter.add(cab.shift);
   const wiperFrame = new THREE.Group(); wiperFrame.position.set(0, 1.56, -1.35); wiperFrame.rotation.x = 0.44; g.add(wiperFrame);
   const wiperGeo = vox([[0.018, 0.46, 0.016, 0, 0.23, 0, '#14171a'], [0.014, 0.36, 0.012, 0.018, 0.27, 0, '#23282d']]);
   const wiperMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
@@ -273,11 +216,7 @@ export function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   screenGroup.rotation.order = 'YXZ';
   screenGroup.rotation.set(-0.12, -0.11, 0);
   g.add(screenGroup);
-  screenGroup.add(new THREE.Mesh(vox([
-    [0.436, 0.258, 0.020, 0, 0, -0.012, '#14181c'],
-    [0.442, 0.264, 0.010, 0, 0, -0.018, '#465059'],
-    [0.13, 0.085, 0.075, 0, -0.035, -0.052, '#1d2227'],
-  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 })));
+  screenGroup.add(rbox(-0.222, 0.222, -0.132, 0.132, -0.022, -0.002, mat('#0d1013', { rough: 0.25 }), 0.012, 5), rbox(-0.225, 0.225, -0.135, 0.135, -0.026, -0.012, mat('#b4bcc1', { rough: 0.32, metal: 0.8 }), 0.012, 5), rbox(-0.07, 0.07, -0.08, 0.02, -0.1, -0.02, mat('#24292e', { rough: 0.9 }), 0.02, 4));
   const scrGeo = new THREE.PlaneGeometry(0.41, 0.23);
   const sc = document.createElement('canvas'); sc.width = 512; sc.height = 288; const sg = sc.getContext('2d');
   const stex = new THREE.CanvasTexture(sc); stex.colorSpace = THREE.SRGBColorSpace;

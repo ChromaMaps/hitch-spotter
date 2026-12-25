@@ -1,65 +1,59 @@
-// The night yard: a lit gravel circle with survey crosses in the dark around it, one work light that follows the job.
+// The measuring mat: a teal cutting mat with a metre grid that every job stands on. Bold lines are one metre, fine lines ten centimetres,
+// and a close look shows centimetres. The orange circle is the edge of the practice area.
 import * as THREE from 'three';
 import { mat, pack, rbox } from './art/kit.js';
 import { YARD } from '../sim/constants.js';
 
-const CX = YARD.x, CZ = YARD.y, RAD = YARD.r;                    // yard centre and radius
+const CX = YARD.x, CZ = YARD.y, RAD = YARD.r, BASE = '#123b45', HAZE = '#27464e';            // centre and radius of the practice area; HAZE comes out as BASE after tone mapping, so the mat fades into the sky
 
-function noise(base, vary, n = 512, speck = 0) {
-  const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), k = new THREE.Color(base).convertLinearToSRGB(), im = g.createImageData(n, n); let s = 7;
-  const r = () => (s = s * 16807 % 2147483647) / 2147483647, u8 = v => Math.max(0, Math.min(255, v));
-  for (let i = 0; i < n * n; i++) { let f = 1 + (r() - 0.5) * vary; if (r() < speck) f *= r() < 0.5 ? 0.7 : 1.25; im.data[i * 4] = u8(k.r * 255 * f); im.data[i * 4 + 1] = u8(k.g * 255 * f); im.data[i * 4 + 2] = u8(k.b * 255 * f); im.data[i * 4 + 3] = 255; }
-  g.putImageData(im, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-function pine(x, z, s) {
-  const cols = ['#33503a', '#3c5c40', '#2c4633'], g = new THREE.Group(), tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.9, 7), mat('#5d4632', { rough: 0.95 })); tr.position.y = 0.45; g.add(tr);
-  for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(1.05 - i * 0.23, 1.25 - i * 0.1, 8), new THREE.MeshStandardMaterial({ color: cols[(i + Math.abs(Math.round(x))) % 3], roughness: 0.95, flatShading: true })); c.position.y = 1 + i * 0.68; c.rotation.y = i + x; c.castShadow = true; g.add(c); }
-  g.position.set(x, 0, z); g.scale.setScalar(s); return g;
-}
 export function cone() {
   const O = mat('#ff6a1a', { rough: 0.55 }), g = new THREE.Group(), c = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.6, 24), O), w = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.094, 0.12, 24), mat('#f4f6f7', { rough: 0.35 }));
   c.position.y = 0.34; w.position.y = 0.32; c.castShadow = true; g.add(rbox(-0.19, 0.19, 0, 0.05, -0.19, 0.19, O, 0.02), c, w); return g;
 }
-function lightTower(x, z, face) {
-  const Y = mat('#e0b32c', { rough: 0.5, metal: 0.2 }), g = new THREE.Group(); g.position.set(x, 0, z);
-  for (let i = 0; i < 3; i++) { const a = i * 2.1, l = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 8), Y); l.position.set(Math.cos(a) * 0.27, 0.42, Math.sin(a) * 0.27); l.rotation.set(-Math.sin(a) * 0.55, 0, Math.cos(a) * 0.55); g.add(l); }
-  const po = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 3.2, 10), Y); po.position.y = 2.1; g.add(po);
-  const head = new THREE.Group(); head.position.y = 3.7; head.rotation.set(0.35, face, 0, 'YXZ'); g.add(head);
-  for (const s of [-1, 1]) { head.add(rbox(s * 0.24 - 0.2, s * 0.24 + 0.2, -0.13, 0.13, -0.1, 0, mat('#22272c', { rough: 0.5 }), 0.02)); const f = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.6, 2), fog: false })); f.position.set(s * 0.24, 0, 0.004); head.add(f); }
-  return g;
+
+/** Metre numbers along the two centre lines, as one mesh. */
+function numbers() {
+  const n = Math.floor(RAD), cell = 128, cols = 5, rows = Math.ceil((n + 1) / cols), c = document.createElement('canvas'); c.width = cell * cols; c.height = cell * rows; const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const draw = () => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#dcefdc'; g.font = '700 84px "Archivo Variable",Arial,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top'; for (let i = 0; i <= n; i++) g.fillText(String(i), i % cols * cell + 6, Math.floor(i / cols) * cell + 22); tex.needsUpdate = true; };
+  draw(); document.fonts?.load?.('700 84px "Archivo Variable"').then(draw, () => {});
+  const P = [], U = [], I = [], s = 0.24;
+  const put = (i, x, z) => { const k = P.length / 3, u = i % cols / cols, v = 1 - Math.floor(i / cols) / rows, du = 1 / cols, dv = 1 / rows; P.push(x, 0, z, x - s, 0, z, x - s, 0, z - s, x, 0, z - s); U.push(u, v, u + du, v, u + du, v - dv, u, v - dv); I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  for (let i = 1; i <= n; i++) for (const d of [-1, 1]) { put(i, CX + d * i - 0.05, CZ - 0.05); put(i, CX - 0.05, CZ + d * i - 0.05); }
+  const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); b.setIndex(I);
+  const m = new THREE.Mesh(b, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide })); m.position.y = 0.004; return m;
 }
 
 export function makeYard(scene) {
-  scene.background = new THREE.Color('#0b1016'); scene.fog = new THREE.Fog('#0b1016', 16, 52);
-  const hemi = new THREE.HemisphereLight('#7fa0c8', '#1b1712', 0.42); scene.add(hemi);
-  const key = new THREE.SpotLight('#ffe0b0', 120, 0, 0.72, 0.55, 1.7);
-  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0002; key.shadow.normalBias = 0.012; key.shadow.camera.near = 1.2; key.shadow.camera.far = 40; key.shadow.radius = 5; scene.add(key, key.target);
-  const rim = new THREE.SpotLight('#6fa8ff', 120, 0, 0.9, 0.8, 1.8); scene.add(rim, rim.target);
+  scene.background = new THREE.Color(BASE); scene.fog = new THREE.Fog(HAZE, 20, 58);
+  const hemi = new THREE.HemisphereLight('#ffffff', '#1f5561', 0.55); scene.add(hemi);
+  const key = new THREE.DirectionalLight('#fff3e2', 2.4), cam = key.shadow.camera;
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.015; key.shadow.radius = 4; cam.near = 1; cam.far = 60; scene.add(key, key.target);
 
-  const gt = noise('#6f685c', 0.26, 512, 0.12); gt.repeat.set(RAD * 1.75, RAD * 1.75);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(RAD, 128), new THREE.MeshStandardMaterial({ map: gt, bumpMap: gt, bumpScale: 1.6, roughness: 0.97 })); ground.rotation.x = -Math.PI / 2; ground.position.set(CX, 0, CZ); ground.receiveShadow = true; scene.add(ground);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(RAD, RAD + 0.07, 200), new THREE.MeshBasicMaterial({ color: '#d6f04a', fog: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(CX, 0.004, CZ); scene.add(ring);
-  const pts = []; for (let x = -46; x <= 46; x += 1.5) for (let z = -46; z <= 46; z += 1.5) if (Math.hypot(x, z) > RAD + 0.6) pts.push(x - 0.09, 0, z, x + 0.09, 0, z, x, 0, z - 0.09, x, 0, z + 0.09);
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const cr = new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: '#6d86a0' })); cr.position.set(CX, -0.03, CZ); scene.add(cr);
-
-  const still = new THREE.Group();
-  for (const [x, z, s] of [[-19.5, 9, 1.2], [-21.5, 3, 1.1], [13.8, 3.2, 1.1], [15.6, -2, 0.85], [12.2, 7, 0.9], [-22, -13, 1.2], [15, -11.5, 1], [-6.5, 12.4, 1], [6.8, 12.2, 1.15], [2.2, 13, 0.8]]) still.add(pine(x, z, s));
-  still.add(lightTower(8.6, 2.6, -2.1), lightTower(11.8, -11, -1.2));
-  for (const [x, z] of [[-5.4, 5.6], [-3.2, 6.2], [3.2, 6.2], [5.4, 5.6]]) { const c = cone(); c.position.set(x, 0, z); still.add(c); }
+  const m = new THREE.MeshStandardMaterial({ color: '#17505c', roughness: 0.82, envMapIntensity: 0.5 });
+  m.onBeforeCompile = s => {                                                 // the grid is drawn by the material, so it stays sharp at any distance
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwp=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 wp;
+      float gl1(vec2 p,float w){vec2 f=max(fwidth(p),vec2(1e-5)),g=abs(fract(p-.5)-.5)/f;return (1.-smoothstep(w,w+1.,min(g.x,g.y)))*(1.-smoothstep(.12,.42,max(f.x,f.y)));}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 p=wp.xz; float r=length(p-vec2(${CX.toFixed(1)},${CZ.toFixed(1)})),out1=smoothstep(${RAD.toFixed(1)},${(RAD + 0.05).toFixed(2)},r);
+        float a=max(max(gl1(p,.3)*.5,gl1(p*10.,0.)*.13),gl1(p*100.,0.)*.06); a=max(a,gl1(vec2(p.x+p.y,p.x-p.y)*.35355,0.)*.16);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.93,.84),a*(1.-.72*out1))*(1.-.45*out1); }`);
+  };
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), m); plane.rotation.x = -Math.PI / 2; plane.position.set(CX, 0, CZ); plane.receiveShadow = true; scene.add(plane);
+  const edge = new THREE.Mesh(new THREE.RingGeometry(RAD, RAD + 0.09, 200), new THREE.MeshBasicMaterial({ color: '#ff8a3c' })); edge.rotation.x = -Math.PI / 2; edge.position.set(CX, 0.004, CZ); scene.add(edge, numbers());
+  const still = new THREE.Group(); for (const [x, z] of [[-5.4, 5.6], [-3.2, 6.2], [3.2, 6.2], [5.4, 5.6]]) { const c = cone(); c.position.set(x, 0, z); still.add(c); }
   scene.add(pack(still));
 
-  const T = new THREE.Vector3(), W = new THREE.Vector3(); let wide = 0, init = false;
-  /** Aim the work light at the job. spread 0 = one part up close, 1 = truck and trailer on the move. fx, fz = truck heading. */
+  const T = new THREE.Vector3(), W = new THREE.Vector3(); let wide = 0, init = false, span = 0;
+  /** Follow the job with the light, so shadows stay sharp. spread 0 = one part up close, 1 = truck and trailer on the move. fx, fz = truck heading. */
   function aim(dt, x, y, z, spread, fx, fz, flip = 1, high = false) {
     const k = init ? 1 - Math.exp(-dt * 3) : 1; init = true;
     T.lerp(W.set(x, y, z), k); wide += (spread - wide) * k;
-    const back = 4.4 + wide * 5, side = (5.2 + wide * 4) * flip, up = 5.6 + wide * 7;      // behind the truck, on the driver's side
-    key.position.set(T.x - fx * back + fz * side, up, T.z - fz * back - fx * side); key.target.position.copy(T);
-    key.intensity = 120 + wide * 520; key.angle = 0.72 + wide * 0.12;
-    rim.position.set(T.x + fx * back - fz * side, up * 0.8, T.z + fz * back + fx * side); rim.target.position.copy(T); rim.intensity = 110 + wide * 330;
-    hemi.intensity = high ? 1.5 : 0.36 + wide * 0.3; scene.fog.near = high ? 60 : 16; scene.fog.far = high ? 160 : 52;   // looking straight down needs more light and no haze
+    const back = 9, side = 11 * flip; key.position.set(T.x - fx * back + fz * side, 17, T.z - fz * back - fx * side); key.target.position.copy(T);      // from behind the truck, on the driver's side
+    const r = 6.5 + wide * 8; if (Math.abs(r - span) > 0.05) { span = r; cam.left = cam.bottom = -r; cam.right = cam.top = r; cam.updateProjectionMatrix(); }
+    scene.fog.near = high ? 70 : 20; scene.fog.far = high ? 170 : 58;                                                                                    // no haze when looking straight down
   }
   return { aim };
 }

@@ -1,4 +1,4 @@
-// Night shift interface: job bar, view bar, part labels and the control deck.
+// Measuring mat interface: job bar, view bar, part labels and the control deck.
 // It reads the sim and calls the same actions as the keys. It holds no rules of its own.
 import { R } from '../render/bridge.js';
 import { V3 } from '../render/legacy3d.js';
@@ -78,7 +78,7 @@ document.addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.cl
 // ---------- views ----------
 const drive = [['left', 'Left mirror'], ['dash', 'Dash'], ['right', 'Right mirror']];
 const VIEWS = {
-  spotter: [['chase', 'Yard'], ['pov', 'Your eyes'], ['top', 'Top']], driver: [...drive, ['rear', 'Look back'], ['full', 'Rear camera'], ['outside', 'Outside']],
+  spotter: [['chase', 'Follow'], ['pov', 'Your eyes'], ['top', 'Top']], driver: [...drive, ['rear', 'Look back'], ['full', 'Rear camera'], ['outside', 'Outside']],
   tow: [['both', 'Both mirrors'], ['left', 'Left'], ['right', 'Right'], ['outside', 'Get out and look'], ['', ''], ['s:straight', 'Straight'], ['s:alley', '90° driver side'], ['s:blind', '90° blind side']],
   tire: [['close', 'Follow'], ['pov', 'Your eyes'], ['behind', 'Behind'], ['low', 'Low'], ['high', 'High'], ['other', 'Other side']], hookup: [['close', 'Follow'], ['pov', 'Your eyes'], ['side', 'Side'], ['high', 'High'], ['top', 'Top']],
 };
@@ -325,7 +325,7 @@ export function deck() {
   const k = [innerWidth, innerHeight, m, hidden, HAND.on, document.body.classList.contains('camMin')].join();
   if (k !== fitK) {
     fitK = k; const phone = small(), over = side.matches, dh = st || hidden || over ? 0 : innerHeight - $('deck').getBoundingClientRect().top;
-    Object.assign(R.world.free, { top: hidden ? 0 : st ? phone && !over ? 150 : 40 : VIEWS[m] ? 112 : 66, bottom: st ? phone && !over ? 330 : 60 : dh, right: over && !hidden ? innerWidth - (st ? $('yardStart').querySelector('.jobs') : $('deck')).getBoundingClientRect().left : 0, left: st && over ? 130 : st && !phone ? 220 : HAND.on && m === 'spotter' && !phone && !hidden && !document.body.classList.contains('camMin') ? 330 : 0 });
+    Object.assign(R.world.free, { top: hidden ? 0 : st ? phone && !over ? 150 : 40 : VIEWS[m] ? 112 : 66, bottom: st ? phone && !over ? 330 : 60 : dh, right: over && !hidden ? innerWidth - (st ? $('yardStart').querySelector('.jobs') : $('deck')).getBoundingClientRect().left : 0, left: st && over ? 130 : st && !phone ? 330 : HAND.on && m === 'spotter' && !phone && !hidden && !document.body.classList.contains('camMin') ? 330 : 0 });
     document.documentElement.style.setProperty('--deck', `${dh}px`);
   }
   labels(hidden ? '' : m);
