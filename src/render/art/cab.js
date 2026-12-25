@@ -1,16 +1,19 @@
 // The inside of the cab: smooth, rounded parts, unlike the blocky outside. Built in the body frame of truck.js:
 // x to the right (passenger), y up, -z forward. The driver sits at x = -0.45 with eyes near y = 1.69, z = -0.19.
 import * as THREE from 'three';
-import { mat, rbox, tube, wire, circle } from './kit.js';
+import { mat, rbox as kitBox, tube, wire, circle } from './kit.js';
 
 const V2 = p => new THREE.Vector2(...p), PI = Math.PI;
 const PAD = mat('#24292e', { rough: 0.92 }), SOFT = mat('#30373d', { rough: 0.85 }), PANEL = mat('#4b535a', { rough: 0.78 }), DARK = mat('#14181b', { rough: 0.6 }), GLOSS = mat('#0d1013', { rough: 0.22 });
 const HIDE = mat('#3d444a', { rough: 0.62 }), HIDE2 = mat('#545d64', { rough: 0.7 }), SEAM = mat('#8d989f', { rough: 0.8 }), CLOTH = mat('#cfccc2', { rough: 0.95 }), MAT = mat('#1b1f22', { rough: 0.98 });
 const TRIM = mat('#b4bcc1', { rough: 0.32, metal: 0.8 }), STEEL = mat('#c9cfd3', { rough: 0.22, metal: 0.9 }), LIT = mat('#4fd1c5', { rough: 0.4, emissive: '#1f7f77' });
 
+/** Rounded box; small corners get fewer steps, since nobody can see them and every triangle is drawn again for shadows and mirrors. */
+const rbox = (x0, x1, y0, y1, z0, z1, m, r = 0.03, seg = 2) => kitBox(x0, x1, y0, y1, z0, z1, m, r, Math.min(seg, r < 0.01 ? 1 : r < 0.025 ? 2 : r < 0.045 ? 3 : 4));
+
 /** Outline in (depth z, height y), run from x0 to x1. */
 function run(pts, x0, x1, m, bevel = 0.012) {
-  const s = new THREE.Shape(new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(z, y, 0)), true, 'catmullrom', 0.25).getPoints(90).map(v => new THREE.Vector2(v.x, v.y)));
+  const s = new THREE.Shape(new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(z, y, 0)), true, 'catmullrom', 0.25).getPoints(56).map(v => new THREE.Vector2(v.x, v.y)));
   const g = new THREE.ExtrudeGeometry(s, { depth: x1 - x0 - 2 * bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 }); g.rotateY(-PI / 2); g.translate(x1 - bevel, 0, 0);
   const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o;
 }
@@ -90,8 +93,8 @@ export function makeCab() {
   { const c = new THREE.Group(); c.position.set(0.43, 1.03, -0.4); c.rotation.set(0.03, -0.2, 0); g.add(c); c.add(rbox(-0.115, 0.115, 0, 0.006, -0.02, 0.29, mat('#8b5e34', { rough: 0.75 }), 0.003, 2), rbox(-0.1, 0.1, 0.005, 0.0085, -0.0, 0.275, mat('#f4f3ec', { rough: 0.9 }), 0.001, 1), rbox(-0.045, 0.045, 0.006, 0.018, -0.018, 0.012, STEEL, 0.005, 3)); c.rotation.y = -0.2; c.position.z = -0.62; }
 
   // ---- steering wheel
-  const steer = new THREE.Group(), sw = new THREE.Mesh(new THREE.TorusGeometry(0.187, 0.0165, 18, 72), HIDE); sw.castShadow = true; steer.add(sw);
-  for (const a of [0.35, PI - 0.35]) { const o = new THREE.Mesh(new THREE.TorusGeometry(0.187, 0.0185, 16, 20, 0.5), PAD); o.rotation.z = a - 0.25; steer.add(o); }                                   // thumb grips
+  const steer = new THREE.Group(), sw = new THREE.Mesh(new THREE.TorusGeometry(0.187, 0.0165, 12, 56), HIDE); sw.castShadow = true; steer.add(sw);
+  for (const a of [0.35, PI - 0.35]) { const o = new THREE.Mesh(new THREE.TorusGeometry(0.187, 0.0185, 12, 10, 0.5), PAD); o.rotation.z = a - 0.25; steer.add(o); }                                   // thumb grips
   for (const s of [-1, 1]) steer.add(rbox(s * 0.055, s * 0.182, -0.024, 0.022, -0.016, 0.004, SOFT, 0.012, 5), rbox(s * 0.075, s * 0.13, -0.014, 0.014, 0, 0.0085, GLOSS, 0.008, 4), tube([s * 0.09, 0, 0.007], [s * 0.09, 0, 0.0115], 0.006, TRIM, 16), tube([s * 0.115, 0, 0.007], [s * 0.115, 0, 0.0115], 0.006, TRIM, 16));
   for (const x of [-0.024, 0.024]) steer.add(tube([x, -0.04, -0.008], [x * 1.4, -0.178, -0.004], 0.009, TRIM, 14));
   { const c = circle(0, 0, 1, 40).map(([x, y]) => [Math.sign(x) * Math.abs(x) ** 0.75 * 0.074, Math.sign(y) * Math.abs(y) ** 0.75 * 0.057]), o = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(c.map(V2)), { depth: 0.018, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.014, bevelSegments: 6 }), SOFT); o.position.z = -0.012; o.castShadow = true; steer.add(o, ringZ(0.017, 0.0022, TRIM, 0, 0, 0.0205)); }

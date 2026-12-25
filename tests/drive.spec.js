@@ -28,8 +28,7 @@ test('drive mode: park lined up, then hookup keeps the same renderer', async ({ 
   await job(page, 'driver');
   for (const m of ['dash', 'left', 'right', 'rear', 'full', 'outside']) {
     await page.evaluate(m => window.__hitch.setPerspective(m), m);
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: `test-results/drive-${m}.png` });
+    await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__hitch.R.world.render(0.02); });   // draw it here: a page screenshot can wait minutes for a frame on a slow machine
   }
   await page.evaluate(() => window.__hitch.setPerspective('dash'));
   await lineUp(page);
@@ -43,8 +42,7 @@ test('drive mode: park lined up, then hookup keeps the same renderer', async ({ 
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => window.__hitch.S.state)).toBe('hookup');
   await expect(page.locator('body')).toHaveClass(/sw3on/);
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: 'test-results/hookup-after-drive.png' });
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__hitch.R.world.render(0.02); });
   expect(errors).toEqual([]);
 });
 
