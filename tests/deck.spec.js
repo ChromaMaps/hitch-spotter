@@ -53,6 +53,7 @@ test('the training plays by itself from start to finish, and Pause stops it afte
   expect(await S(page, () => window.__hitch.S.tire.lugsOff)).toBe(false);          // paused
   await page.click('#hkAlt');
   await skipTo(() => window.__hitch.S.tire.done).toBe(true);
+  await settle(page);
   await expect(page.locator('#scT')).toHaveText('Tire changed');
   await expect(page.locator('#hkGo')).toHaveText('Watch again');
   expect(errors).toEqual([]);
@@ -108,20 +109,21 @@ test('the view stays put when a step ends, and a view you choose or move is neve
   await job2(page, 'hookup');
   await page.mouse.move(500, 330); await page.mouse.down(); await page.mouse.move(420, 300, { steps: 4 }); await page.mouse.up();
   const d = await still(page);
-  for (let i = 0; i < 3; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await page.waitForTimeout(300); await simSteps(page, 200); }
-  await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
+  for (let i = 0; i < 3; i++) await playStep(page, i + 1);
   await same(page, d);
 });
 const job2 = (page, m) => page.click(`#jobNav [data-job=${m}]`);
 
 const hook = page => S(page, () => { const { L, latched, pinned, stowed, chainD, chainP, inspected, cord, lights, errs } = window.__hitch.S.hook; return { L, latched, pinned, stowed, crossed: chainD === 'P' && chainP === 'D', inspected, cord, lights, errs }; });
 
+// one hookup step, however slowly the machine draws: click, then run the sim on until the next step is offered
+const playStep = async (page, n) => { await expect(page.locator('#hkGo')).toHaveText(`Play step ${n}`, { timeout: 40_000 }); await page.click('#hkGo'); await expect.poll(async () => { await simSteps(page, 200); await S(page, () => window.__hitch.R.world.skipMoves()); return page.locator('#hkGo').textContent(); }, { timeout: 60_000 }).toBe(`Play step ${n + 1}`); };
+
 test('hookup: one button from start to finish, then Back all the way to the start', async ({ page }) => {
   const errors = await open(page);
   await job(page, 'hookup');
   await expect(page.locator('#hkBack')).toBeDisabled();
-  for (let i = 0; i < 9; i++) { await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 }); await page.click('#hkGo'); await simSteps(page, 200); }
-  await expect(page.locator('#hkGo')).toBeEnabled({ timeout: 40_000 });
+  for (let i = 0; i < 9; i++) await playStep(page, i + 1);
   expect(await hook(page)).toMatchObject({ latched: true, pinned: true, stowed: true, crossed: true, inspected: true, cord: true, errs: {} });
   await page.click('#hkGo');
   await expect.poll(async () => (await hook(page)).lights, { timeout: 30_000 }).toBe(true);

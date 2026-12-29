@@ -130,7 +130,7 @@ const J = () => mode() === 'tire' ? TIRE_JOB : HOOK_JOB;
 // Point the camera at the step, wait for it to get there, then play the step. Play all does that for every step, with time to read each one first.
 const READ = 2400;
 let pend = null, auto = false, stepsKey = null;
-function play(s, j) { R.world.focus(s.k); pend = { s, j, key: j.key(), at: performance.now(), look: Math.max(s.look || 0, auto ? READ : 0) }; }
+function play(s, j) { if (!auto) $('hkGo').disabled = true; R.world.focus(s.k); pend = { s, j, key: j.key(), at: performance.now(), look: Math.max(s.look || 0, auto ? READ : 0) }; }
 function playPending() {
   if (!pend) return; if (pend.key !== pend.j.key()) { pend = null; return; }
   const t = performance.now() - pend.at; if (t < pend.look || (!R.world.arrived() && t < Math.max(2500, pend.look))) return;
@@ -155,7 +155,7 @@ $('hkAlt').addEventListener('click', () => {
   if (pend) pend.at = -1e9; else if (j.moving()) { j.skip(); R.world.skipMoves(); } else { auto = true; play(nextStep(j), j); }
 });
 function stepDeck(j) {
-  if (stepsKey !== j.key()) { stepsKey = j.key(); pend = null; auto = false; }                                       // a new run
+  if (stepsKey !== j.key()) { stepsKey = j.key(); if (pend?.key !== stepsKey) { pend = null; auto = false; } }                   // a new run; a click made before its first frame still counts
   if (steps.dataset.job !== j.list[0].k) {
     steps.dataset.job = j.list[0].k; steps.style.setProperty('--n', j.list.length);
     steps.innerHTML = j.list.map((s, i) => `<button type="button" data-step="${s.k}" title="Watch step ${i + 1}: ${s.title}"><b>${i + 1}</b><span>${s.name}</span></button>`).join('');
