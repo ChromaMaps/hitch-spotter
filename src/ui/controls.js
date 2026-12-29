@@ -141,14 +141,14 @@ function jumpToHookup(){
 $('toHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
 $('barHookupBtn')?.addEventListener('click',e=>{ jumpToHookup(); e.currentTarget.blur(); });
 // unified persistent top bar mode switcher across Spotter / Driver / Hookup / Tow
-function enterTowMode(scenario='straight'){
+function enterTowMode(scenario='straight',demo=false){
   for(const k in S.sig) S.sig[k]=false;
   document.body.classList.remove('hookup');
   $('result').style.display='none';
   G.started=true;
   G.driverMode=true;
-  if(S.state!=='tow'||!['both','left','right','outside'].includes(G.drivePerspective)) G.drivePerspective='both';          // backing a trailer is done in the mirrors
-  initTow(scenario);
+  if(S.state!=='tow'||demo||S.tow?.demo||S.tow?.taken||!['both','left','right','outside','above'].includes(G.drivePerspective)) G.drivePerspective=demo?'above':'both';          // backing a trailer is done in the mirrors
+  initTow(scenario,demo);
   setView('chase',true,false);
   driveDisplay();
 }

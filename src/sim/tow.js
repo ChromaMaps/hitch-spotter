@@ -7,7 +7,7 @@ import { DRV, TK, TR, clamp } from './constants.js';
 import { ballPos, hd, truckPoly, yardOut } from './geometry.js';
 import { emit } from './events.js';
 import { S } from './state.js';
-import { towCoach } from './towcoach.js';
+import { towCoach, towPath } from './towcoach.js';
 
 const LT = -TR.axle; // 3.75 m from coupler to trailer axle
 const TAIL = 5.5;    // coupler to trailer rear bumper
@@ -18,17 +18,20 @@ const TOW_CFG = {
   lockHold: 3.0,
   bayTol: 0.72,
   bayAngDeg: 14,
-  vBack: 0.8,
-  vSlow: 0.42,
-  vFwd: 1.15,
+  vBack: 1.0,
+  vSlow: 0.45,
+  vFwd: 1.8,
 };
 
 // The driver sits on the left, so a bay on that side can be watched in the left mirror. The other side is the blind side.
+// pass: the turn lessons start short of the bay. Pull ahead until the truck's rear axle is this far up the lane, then back in.
 const TOW_SCENARIOS = {
-  straight: { id: 'straight', name: 'Straight back', tk: [0, 1], bay: { x: 0, y: -11.5, ph: Math.PI / 2, w: 3.2, l: 6.4 } },
-  alley: { id: 'alley', name: '90° driver side', tk: [-5, 5.4], bay: { x: 4.8, y: -8.7, ph: Math.PI, w: 3.7, l: 6.4 } },
-  blind: { id: 'blind', name: '90° blind side', tk: [5, 5.4], bay: { x: -4.8, y: -8.7, ph: 0, w: 3.7, l: 6.4 } },
+  straight: { id: 'straight', name: 'Straight back', tk: [0, 13], bay: { x: 0, y: -20.8, ph: Math.PI / 2, w: 3.2, l: 6.4 } },
+  alley: { id: 'alley', name: '90° driver side', tk: [-6.5, -12], pass: 7, bay: { x: 4.8, y: -8.7, ph: Math.PI, w: 3.7, l: 6.4 } },
+  blind: { id: 'blind', name: '90° blind side', tk: [6.5, -12], pass: 7, bay: { x: -4.8, y: -8.7, ph: 0, w: 3.7, l: 6.4 } },
 };
+
+const LESSON = { pass: 0, start: 1, follow: 2, good: 3, in: 4 };                 // the coach's stage as a step of the turn lesson
 
 const wrapPI = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
@@ -37,15 +40,16 @@ function trailerTail(tr = S.tr) {
   return [tr.x - u[0] * TAIL, tr.y - u[1] * TAIL];
 }
 
-function initTow(scenario = 'straight') {
+function initTow(scenario = 'straight', demo = false) {
   const sc = TOW_SCENARIOS[scenario] || TOW_SCENARIOS.straight, bay = { ...sc.bay }, u = hd(bay.ph);
   // Truck and trailer start coupled and straight. In Normal the rig starts a little out of line.
-  const off = S.easy ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.6);
+  const off = S.easy || demo ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.6);
   S.tk = { x: sc.tk[0] + (sc.id === 'straight' ? off : 0), y: sc.tk[1], th: Math.PI / 2, v: 0, d: 0 };
   const b = ballPos(S.tk);
   S.tr = { x: b[0], y: b[1], ph: Math.PI / 2 };
   const cones = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, c]) => ({ x: bay.x + u[0] * a * bay.l / 2 - u[1] * c * bay.w / 2, y: bay.y + u[1] * a * bay.l / 2 + u[0] * c * bay.w / 2, hit: false }));
-  S.tow = { scenario: sc.id, bay, cones, gamma: 0, warn: false, jackknife: false, lockHeld: 0, done: false, t0: S.t, pullUps: 0, wasRev: false, coach: null, plan: null, notch: 0 };
+  S.tow = { scenario: sc.id, bay, cones, gamma: 0, warn: false, jackknife: false, lockHeld: 0, done: false, t0: S.t, pullUps: 0, wasRev: false, coach: null, plan: null, notch: 0, pass: sc.pass ?? null, lane: sc.tk[0], step: 0, demo, path: [] };
+  S.tow.path = towPath({ x: sc.tk[0], y: (sc.pass ?? sc.tk[1]) - TK.ball, th: Math.PI / 2, ph: Math.PI / 2, d: 0 }, bay);
   S.edge = '';
   S.state = 'tow';
   S.stops = 0;
@@ -81,13 +85,18 @@ function hitCones() {
 function towStep(dt) {
   const tw = S.tow;
   if (!tw || tw.done) return;
-  const tk = S.tk, tr = S.tr, c = S.sig;
+  const tk = S.tk, tr = S.tr, c = S.sig, pad = S.pad;
+  // Show me: the coach drives. Touch any control and it is your turn.
+  if (tw.demo && (Object.values(c).some(Boolean) || pad.steer || pad.gas)) { tw.demo = false; tw.taken = true; }
+  if (tw.demo && tw.coach) { const q = tw.coach; Object.assign(c, { back: q.dir === 'back', fwd: q.dir === 'ahead', stop: q.dir === 'stop', left: q.turn === 'left', right: q.turn === 'right' }); }
 
   // Target speed from keys (direct response, no 0.5 s spotter delay).
   let vT = 0, a = DRV.dec;
   if (c.stop) { vT = 0; a = DRV.decStop; }
   else if (c.back) { vT = -(c.slow ? TOW_CFG.vSlow : TOW_CFG.vBack); a = DRV.acc * 1.4; }
   else if (c.fwd) { vT = c.slow ? TOW_CFG.vSlow : TOW_CFG.vFwd; a = DRV.acc * 1.4; }
+
+  if (pad.gas && !c.stop) vT *= pad.gas;
 
   // If jackknifed, block further reverse — allow pulling ahead to straighten out.
   if (tw.jackknife && vT < 0) { vT = 0; a = DRV.decStop; }
@@ -97,7 +106,8 @@ function towStep(dt) {
 
   // The wheel stays where you leave it, like the real one. It pauses at straight ahead, so straight is easy to find.
   const turn = c.left && !c.right ? -1 : c.right && !c.left ? 1 : 0, d0 = tk.d;
-  if (!turn) tw.notch = 0;
+  if (pad.on && !turn) { tw.notch = 0; tk.d += clamp(pad.steer * TK.maxSteer - tk.d, -TK.steerRate * dt, TK.steerRate * dt); }     // a game controller: the wheel follows the stick
+  else if (!turn) tw.notch = 0;
   else if (tw.notch > 0) tw.notch -= dt;
   else { tk.d = clamp(tk.d + turn * TK.steerRate * dt, -TK.maxSteer, TK.maxSteer); if (d0 * tk.d < 0 || (d0 && !tk.d)) { tk.d = 0; tw.notch = 0.35; } }
 
@@ -138,7 +148,9 @@ function towStep(dt) {
   }
 
   hitCones();
-  tw.coach = S.easy ? towCoach(dt, towMetrics().inside) : null;
+  if (tw.pass != null && (tk.y >= tw.pass || S.edge === 'ahead')) tw.pass = null;
+  tw.coach = S.easy || tw.demo ? towCoach(dt, towMetrics().inside) : null;
+  if (tw.coach && tw.coach.why in LESSON) tw.step = LESSON[tw.coach.why];
 
   const moving = Math.abs(tk.v) > 0.04;
   if (moving) S.wasMoving = true;

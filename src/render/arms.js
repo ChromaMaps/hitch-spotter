@@ -17,7 +17,7 @@ const ARMS={R:{...POSES.idle},L:{...POSES.idle}};
 function armTargets(t){
   // which signal is showing and which arm gives it: the tracked hand if signalling by camera, else the right arm
   const ho=HAND.out, hs=ho?.signal||'none', side=hs!=='none'?(['R','L'].find(k=>ho.hands[k]&&(hs==='stop'?ho.hands[k].stop:hs==='slow'?ho.hands[k].slow:ho.hands[k].on))||'R'):(V3.mode==='pov'?'L':'R');   // in spotter view the keyboard signals show on the left arm, clear of the side panel
-  const sig=S.sig.stop?'stop':S.sig.slow?'slow':S.sig.back?'back':S.sig.left?'left':S.sig.right?'right':S.sig.fwd?'fwd':(HAND.on&&ho?.armed)?'ready':'none';
+  const sig=S.sig.stop?'stop':S.src.left==='hand'?'left':S.src.right==='hand'?'right':S.sig.slow?'slow':S.sig.back?'back':S.sig.left?'left':S.sig.right?'right':S.sig.fwd?'fwd':(HAND.on&&ho?.armed)?'ready':'none';
   const tgt={R:{...POSES.idle},L:{...POSES.idle}};
   const sway=0.05*Math.sin(t*1.3); tgt.R.fwd+=sway; tgt.L.fwd-=sway;
   if(sig==='left'||sig==='right'){ tgt[sig==='left'?'L':'R']={...POSES.point}; }

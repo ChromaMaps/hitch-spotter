@@ -15,10 +15,12 @@ function driverStep(dt){
   if(c.stop){ vT=0; a=DRV.decStop; }
   else if(c.back||c.slow) { vT=-(c.slow?DRV.vSlow:DRV.vBack); a=DRV.acc; }
   else if(c.fwd){ vT=DRV.vFwd; a=DRV.acc; }
+  if(G.driverMode&&S.pad.gas&&!c.stop) vT*=S.pad.gas;
   if(Math.abs(vT)<Math.abs(tk.v) || Math.sign(vT)!==Math.sign(tk.v)) a=Math.max(a, c.stop?DRV.decStop:DRV.dec);
   tk.v += clamp(vT-tk.v,-a*dt,a*dt);
   const dT = c.left&&!c.right ? -TK.maxSteer : c.right&&!c.left ? TK.maxSteer : 0;
-  tk.d += clamp(dT-tk.d,-TK.steerRate*dt,TK.steerRate*dt);
+  const pad=G.driverMode&&S.pad.on;                                  // a game controller: the wheel follows the stick, the trigger sets the speed
+  tk.d += clamp((pad&&!dT?S.pad.steer*TK.maxSteer:dT)-tk.d,-TK.steerRate*dt,TK.steerRate*dt);
   const from={...tk}, out0=yardOut(truckPoly(tk)), n=4, h=dt/n;
   for(let k=0;k<n;k++){ const u=hd(tk.th); tk.x+=tk.v*u[0]*h; tk.y+=tk.v*u[1]*h; tk.th+=tk.v*Math.tan(tk.d)/TK.L*h; }
   const out=yardOut(truckPoly(tk));                                   // the edge of the yard: the truck stops, and only moves again the way it came

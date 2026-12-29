@@ -13,8 +13,9 @@ import './ui/coach.js';
 import './ui/hookup.js';
 import './input/keys.js';
 import { BeckonEngine } from './input/beckon.js';
-import { HAND, drawCamPanel, handFrame, stepReplay, trackHands } from './input/hands.js';
+import { HAND, camTip, drawCamPanel, handFrame, stepReplay, trackHands } from './input/hands.js';
 import { syncSignals } from './input/keys.js';
+import { readPad } from './input/pad.js';
 import { ARMS, updateArms } from './render/arms.js';
 import { V3, overlay3d, render3d, view3Centre } from './render/legacy3d.js';
 import { CHAR, MOD, PROPS } from './render/models.js';
@@ -61,7 +62,7 @@ let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
   if(!R.world&&!document.body.classList.contains('classic')) return requestAnimationFrame(frame);   // still loading: the cover is up
-  trackHands(); stepReplay();
+  trackHands(); stepReplay(); readPad();
   step(dt); audioStep(G.started); updateCam(dt);
   if(R.world){ updateArms(dt,now/1000); R.world.render(dt); screenT(); R.world.overlay(cx,W,H); }
   else if(V3.on&&render3d(dt)) overlay3d();
@@ -90,6 +91,6 @@ import('./render/world.js').then(m=>{ R.world=m.WORLD; document.body.classList.a
   .catch(e=>{ document.body.classList.add('classic'); console.warn('World renderer unavailable, using the classic views',e); });
 // test hooks: drive the sim headlessly, or replay a Wave Lab recording through the beckon engine
 window.__hitch={toast,sound,hookOn,view3Centre,R,G,driveInfo:()=>({active:driveActive(),perspective:G.drivePerspective,driverMode:G.driverMode}),setPerspective:m=>chooseDriverView(m),startDrive:()=>$('driveStart').click(),
-  hook:()=>S.hook,act,hookBack,tireBack,startHookup,startTow:initTow,startTire:initTire,goMode,tireAct,tireSkip,tireNextStep,TIRE_STEPS,towMetrics,TOW_CFG,hookGeom,STEPS,stepDone,hotspots,V3,setView,setHookAngle,HC,render3d,spotterPose,ARMS,CHAR,S,setEasy,MOD,PROPS,orderBoxes,step,offset,collision,newSetup,restart,ballPos,TK,TR,DRV,HAND,handFrame,setStarted:v=>G.started=v,
+  hook:()=>S.hook,act,hookBack,tireBack,startHookup,startTow:initTow,startTire:initTire,goMode,tireAct,tireSkip,tireNextStep,TIRE_STEPS,towMetrics,TOW_CFG,hookGeom,STEPS,stepDone,hotspots,V3,setView,setHookAngle,HC,render3d,spotterPose,ARMS,CHAR,S,setEasy,MOD,PROPS,orderBoxes,step,offset,collision,newSetup,restart,ballPos,TK,TR,DRV,HAND,handFrame,BeckonEngine,camTip,setStarted:v=>G.started=v,
   replay:rec=>{ BeckonEngine.setAR(rec.ar||16/9); HAND.E=BeckonEngine.newEngine(); HAND.out=null; HAND.replay={rec,i:0,w0:performance.now()/1000}; }};
 requestAnimationFrame(frame);

@@ -44,7 +44,7 @@ export function makeYard(scene) {
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), m); plane.rotation.x = -Math.PI / 2; plane.position.set(CX, 0, CZ); plane.receiveShadow = true; scene.add(plane);
   const edge = new THREE.Mesh(new THREE.RingGeometry(RAD, RAD + 0.09, 200), new THREE.MeshBasicMaterial({ color: '#ff8a3c' })); edge.rotation.x = -Math.PI / 2; edge.position.set(CX, 0.004, CZ); scene.add(edge, numbers());
   const still = new THREE.Group(); for (const [x, z] of [[-5.4, 5.6], [-3.2, 6.2], [3.2, 6.2], [5.4, 5.6]]) { const c = cone(); c.position.set(x, 0, z); still.add(c); }
-  scene.add(pack(still));
+  const cones = pack(still); scene.add(cones);
 
   const T = new THREE.Vector3(), W = new THREE.Vector3(); let wide = 0, init = false, span = 0;
   /** Follow the job with the light, so shadows stay sharp. spread 0 = one part up close, 1 = truck and trailer on the move. fx, fz = truck heading. */
@@ -53,7 +53,7 @@ export function makeYard(scene) {
     T.lerp(W.set(x, y, z), k); wide += (spread - wide) * k;
     const back = 9, side = 11 * flip; key.position.set(T.x - fx * back + fz * side, 17, T.z - fz * back - fx * side); key.target.position.copy(T);      // from behind the truck, on the driver's side
     const r = 6.5 + wide * 8; if (Math.abs(r - span) > 0.05) { span = r; cam.left = cam.bottom = -r; cam.right = cam.top = r; cam.updateProjectionMatrix(); }
-    scene.fog.near = high ? 70 : 20; scene.fog.far = high ? 170 : 58;                                                                                    // no haze when looking straight down
+    scene.fog.near = high ? 150 : 20; scene.fog.far = high ? 400 : 58;                                                                                    // no haze when looking straight down
   }
-  return { aim };
+  return { aim, cones };
 }

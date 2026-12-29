@@ -4,7 +4,7 @@ Training simulator for field crews: spot a truck back to a trailer, drive it you
 
 **Open it:** https://chromamaps.github.io/hitch-spotter/ · offline copy: https://chromamaps.github.io/hitch-spotter/hitch-spotter-offline.html
 
-- **Spot the truck:** signal the driver with webcam hand signals (beckon, slow, stop), the deck or the keyboard. The driver reacts 0.5 s later.
+- **Spot the truck:** signal the driver with webcam hand signals (beckon, point left or right, slow, stop), the deck or the keyboard. The driver reacts 0.5 s later.
 - **Drive it yourself:** back the pickup to the trailer from the driver's seat with live mirrors, a rear camera on the dash, and an AI spotter in the left mirror. Optional webcam head tracking lets you look around the cab.
 - **Hook up the trailer:** jack, latch, pin, lift test, stow, cross the chains, receiver pin, cord, light check. Out-of-order steps and pinch points are logged as mistakes.
 - **Back the trailer:** straight back, or 90 degrees into a bay on the driver's side or the blind side, using two large live tow mirrors. The wheel stays where you leave it. In Easy a coach talks you through each stage, and a gauge shows where the wheel should be. Cones you hit are counted.
@@ -12,7 +12,7 @@ Training simulator for field crews: spot a truck back to a trailer, drive it you
 
 The hookup and the tire change are numbered steps to watch: play them all, or click any step. For the other jobs, **Easy** starts lined up with coaching and **Normal** starts off line.
 
-The webcam video stays on the computer.
+The webcam video stays on the computer. An Xbox or other standard controller works in every job (Help lists the buttons).
 
 ## Run it locally
 

@@ -7,7 +7,7 @@ import { TK, TR, YARD, clamp } from './constants.js';
 import { S } from './state.js';
 
 const LT = -TR.axle, TAIL = 5.5, deg = Math.PI / 180, STEP = 0.2, READ = 2.5;      // READ: seconds a message stays up before the next one
-const wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), BEND = 0.3;       // BEND: how sharply the approach curve meets the bay (1/m)
+const wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), BEND = 0.3, NEAR = 5;       // BEND: how sharply the approach curve meets the bay (1/m)
 // a rig: x, y = hitch ball, th = truck heading, ph = trailer heading, d = wheel
 
 /** The wheel angle that brings the trailer onto the line of the bay in reverse. ahead = metres rolled before the hands act on it. */
@@ -15,7 +15,8 @@ function steer(p, bay, ahead = 0) {
   const c = Math.cos(bay.ph), s = Math.sin(bay.ph), side = -(p.x - LT * Math.cos(p.ph) - bay.x) * s + (p.y - LT * Math.sin(p.ph) - bay.y) * c;      // trailer axle: metres to the right of the centre line
   const psi = wrap(p.ph - bay.ph), g0 = wrap(p.th - p.ph), g = g0 - ahead * (Math.tan(p.d) / TK.L * (1 + TK.ball * Math.cos(g0) / LT) - Math.sin(g0) / LT);
   // the trailer follows a curve that meets the centre line; the hitch angle sets how tightly it turns, and the wheel sets the hitch angle
-  const want = clamp(Math.atan(side * BEND), -88 * deg, 88 * deg), turn = -Math.sin(psi) * BEND / (1 + (side * BEND) ** 2) + 0.54 * wrap(want - psi);
+  const far = Math.max(0, Math.abs(side) - NEAR), m = side * BEND + Math.sign(side) * far * far * 0.35, dm = BEND + far * 0.7;                 // further out than NEAR: run square to the bay, and turn in later
+  const want = clamp(Math.atan(m), -88 * deg, 88 * deg), turn = -Math.sin(psi) * dm / (1 + m * m) + 0.54 * wrap(want - psi);
   const gWant = clamp(Math.asin(clamp(-LT * turn, -1, 1)), -37.5 * deg, 37.5 * deg);
   return { side, psi, g, gWant, aim: clamp(Math.atan(TK.L * (Math.sin(g) + LT * 0.6 * (g - gWant)) / (LT + TK.ball * Math.cos(g))), -TK.maxSteer, TK.maxSteer) };
 }
@@ -43,6 +44,16 @@ function backIn(p, bay, cones, strict = true) {
   }
   return best;
 }
+/** The line the trailer's wheels follow when the coach backs it in from here: [[x, y], ...]. */
+export function towPath(p, bay) {
+  const c = Math.cos(bay.ph), s = Math.sin(bay.ph), out = [];
+  for (let i = 0; i < 400; i++) {
+    out.push([p.x - LT * Math.cos(p.ph), p.y - LT * Math.sin(p.ph)]);
+    if ((p.x - TAIL * Math.cos(p.ph) - bay.x) * c + (p.y - TAIL * Math.sin(p.ph) - bay.y) * s < -bay.l / 2) break;
+    p = roll(p, -STEP, steer(p, bay).aim);
+  }
+  return out;
+}
 /** The shortest pull-up that makes the next try work (longer after each failed try): hold the wheel at `aim` for a while, then straighten. */
 function pullUp(p0, bay, cones, least = 1.5) {
   let best = null;
@@ -62,6 +73,10 @@ export function towCoach(dt, inside) {
   const t = S.tow, tk = S.tk, tr = S.tr, was = t.coach, plan = t.plan ||= { up: null, bad: 0, next: 0, rolled: 0, tries: 0 }, rig = { x: tr.x, y: tr.y, th: tk.th, ph: tr.ph, d: tk.d };
   const big = Math.abs(t.gamma) / deg, more = big < 3 ? '' : t.gamma > 0 ? 'right' : 'left';          // the trailer has swung to one side of the truck: that is the mirror showing more of it
   if (inside) return { dir: 'stop', turn: '', side: '', more, why: 'in', aim: tk.d, at: S.t };
+  if (t.pass != null) {                                                                                         // the turn lesson: first pull ahead past the bay, straight up the lane
+    const goal = clamp(1.3 * (Math.PI / 2 + clamp((tk.x - t.lane) * 0.25, -0.6, 0.6) - tk.th), -TK.maxSteer, TK.maxSteer), step = 40 * deg * dt, from = was ? was.aim : tk.d, aim = from + clamp(goal - from, -step, step), off = (aim - tk.d) / deg;
+    return { dir: 'ahead', turn: Math.abs(off) < (was?.turn ? 1 : 2.5) ? '' : off > 0 ? 'right' : 'left', side: Math.abs(aim) < 3 * deg ? '' : aim > 0 ? 'right' : 'left', more, why: 'pass', aim, at: S.t };
+  }
   const wasUp = !!plan.up, near = Math.cos(t.bay.ph) * (tr.x - LT * Math.cos(tr.ph) - t.bay.x) + Math.sin(t.bay.ph) * (tr.y - LT * Math.sin(tr.ph) - t.bay.y) < 7;      // too early to give up on a try further out than this
   if (plan.up) {
     plan.rolled += tk.v * dt; plan.next -= Math.abs(tk.v) * dt;
@@ -76,7 +91,8 @@ export function towCoach(dt, inside) {
   const off = (aim - tk.d) / deg, turn = Math.abs(off) < (was?.turn ? 1.5 : 4) ? '' : off > 0 ? 'right' : 'left';
   const going = was?.why === 'follow' || was?.why === 'good', psi = Math.abs(p.psi) / deg;
   let why = plan.up ? big > 40 ? 'sharp' : 'line' : psi < 12 && big < 14 && Math.abs(p.side) < 1 ? 'good' : (p.g * p.gWant > 0 && Math.abs(p.g) > 12 * deg) || (going && Math.abs(p.gWant) < 12 * deg) ? 'follow' : 'start', at = S.t;
-  if (was && why === was.why) at = was.at;
+  if (was?.why === 'pass') at = S.t;
+  else if (was && why === was.why) at = was.at;
   else if (was && !!plan.up === wasUp && S.t - was.at < READ) { why = was.why; at = was.at; }
   // the side named in the message: it stays the same for as long as the message is up
   const side = was && at === was.at ? was.side : why === 'start' ? p.gWant < 0 ? 'right' : 'left' : why === 'follow' ? more : plan.up && Math.abs(plan.up.aim) > 5 * deg ? plan.up.aim > 0 ? 'right' : 'left' : '';

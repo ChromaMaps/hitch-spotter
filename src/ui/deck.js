@@ -7,6 +7,7 @@ import { guideReset } from '../render/guide.js';
 import { HAND, startCamera, stopCamera } from '../input/hands.js';
 import { HEAD, headStop } from '../input/head.js';
 import { letGo } from '../input/keys.js';
+import { NAMES, PAD } from '../input/pad.js';
 import { initAudio, isMuted, setMuted } from '../audio.js';
 import { HK } from '../sim/constants.js';
 import { offset } from '../sim/geometry.js';
@@ -79,7 +80,7 @@ document.addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.cl
 const drive = [['left', 'Left mirror'], ['dash', 'Dash'], ['right', 'Right mirror']];
 const VIEWS = {
   spotter: [['chase', 'Follow'], ['pov', 'Your eyes'], ['top', 'Top']], driver: [...drive, ['rear', 'Look back'], ['full', 'Rear camera'], ['outside', 'Outside']],
-  tow: [['both', 'Both mirrors'], ['left', 'Left'], ['right', 'Right'], ['outside', 'Get out and look'], ['', ''], ['s:straight', 'Straight'], ['s:alley', '90° driver side'], ['s:blind', '90° blind side']],
+  tow: [['s:straight', 'Straight'], ['s:alley', 'Turn in, driver side'], ['s:blind', 'Turn in, blind side'], ['', ''], ['both', 'Both mirrors'], ['left', 'Left'], ['right', 'Right'], ['outside', 'Get out and look'], ['above', 'From above']],
   tire: [['close', 'Follow'], ['pov', 'Your eyes'], ['behind', 'Behind'], ['low', 'Low'], ['high', 'High'], ['other', 'Other side']], hookup: [['close', 'Follow'], ['pov', 'Your eyes'], ['side', 'Side'], ['high', 'High'], ['top', 'Top']],
 };
 function pickView(v) {
@@ -168,6 +169,15 @@ function stepDeck(j) {
   $('hkBack').disabled = auto || !!pend || j.held() || !j.started();
   alt.hidden = light || done; text(alt, moving ? 'Skip' : 'Play all');
 }
+// ---------- the trailer lessons ----------
+const LESSON = { straight: ['Start back', 'Keep straight', 'Park'], turn: ['Pull past', 'Start turn', 'Follow it', 'Straighten', 'Park'] };
+$('towShow').addEventListener('click', () => { initAudio(); enterTowMode(S.tow.scenario, !S.tow.demo); });
+function towDeck() {
+  const t = S.tow, el = $('towSteps'), kind = t.scenario === 'straight' ? 'straight' : 'turn', k = towMetrics(), step = kind === 'turn' ? t.step : k.inside ? 2 : k.d < 25 ? 1 : 0;
+  if (el.dataset.kind !== kind) { el.dataset.kind = kind; const l = LESSON[kind]; el.style.setProperty('--n', l.length); el.innerHTML = l.map((s, i) => `<button type="button" disabled><b>${i + 1}</b><span>${s}</span></button>`).join(''); }
+  el.style.visibility = S.easy || t.demo ? '' : 'hidden'; [...el.children].forEach((b, i) => led(b, t.done || i < step, !t.done && i === step));
+  const b = $('towShow'), over = t.done && t.demo; b.hidden = over; text(b, t.demo ? 'My turn' : 'Show me'); b.toggleAttribute('data-on', t.demo);
+}
 let next = null; $('deckNext').addEventListener('click', e => { next?.(); });
 
 addEventListener('keydown', e => {
@@ -251,11 +261,14 @@ function screen(m) {
   if (m === 'tow') {
     const t = S.tow, a = Math.round(Math.abs(t.gamma) * 180 / Math.PI), k = towMetrics(), hits = t.cones.filter(c => c.hit).length, cones = `${hits} cone${hits > 1 ? 's' : ''} hit`, c = t.coach, other = { left: 'right', right: 'left' }, again = () => enterTowMode(t.scenario);
     const n = [k.d.toFixed(1), 'm', `to the bay, ${hits ? cones : `trailer ${a < 2 ? 'straight' : `at ${a}°`}`}`];
-    if (t.done) { next = ['Again', again]; return [...n, 'Parked in the bay', `${t.pullUps} pull-up${t.pullUps === 1 ? '' : 's'}, ${hits ? cones : 'no cones hit'}, ${Math.round(k.angDeg)}° off straight.`, 'good']; }
+    const other2 = t.scenario === 'straight' ? ['Try a turn', () => enterTowMode('alley')] : ['Again', again];
+    if (t.done && t.demo) { next = ['My turn', again]; return [...n, 'That is the whole move', 'Now you drive it. Follow the dashed line in your mirrors.', 'good']; }
+    if (t.done) { next = other2; return [...n, 'Parked in the bay', `${t.pullUps} pull-up${t.pullUps === 1 ? '' : 's'}, ${hits ? cones : 'no cones hit'}, ${Math.round(k.angDeg)}° off straight.`, 'good']; }
     if (k.inside) return [...n, 'In the bay', `Hold still for ${Math.max(0, TOW_CFG.lockHold - t.lockHeld).toFixed(1)} s.`, 'good'];
     if (S.edge) { next = ['Start again', again]; return [...n, 'Edge of the yard', S.edge === 'back' ? 'Pull ahead to get back in.' : 'Back up to get back in.', 'warn']; }
     if (t.jackknife) return [...n, 'Jackknife: pull ahead', 'Go forward until the trailer is straight behind you again.', 'bad'];
-    if (!S.easy || !c) return [...n, 'Back into the bay', t.warn ? 'Sharp angle. Pull ahead if it keeps growing.' : 'Watch both mirrors. Get out and look any time.', t.warn ? 'warn' : ''];
+    if (!c) return [...n, 'Back into the bay', t.warn ? 'Sharp angle. Pull ahead if it keeps growing.' : 'Watch both mirrors. Get out and look any time.', t.warn ? 'warn' : ''];
+    if (c.why === 'pass') return [...n, 'Pull ahead past the bay', `${c.side ? `Steer ${c.side} to get back onto the lane.` : 'Wheel straight, look at the bay as you pass it.'} ${Math.max(1, Math.ceil(t.pass - S.tk.y))} m more, then stop.`];
     if (c.lost) next = ['Start again', again];
     if (c.dir === 'ahead') return [...n, `Pull ahead, wheel ${c.side || 'straight'}`, c.why === 'sharp' ? 'The angle is too sharp to fix in reverse. Straighten out first.' : 'This one will not reach the bay. Make room and try again.', 'warn'];
     if (c.why === 'start') return [...n, `Start the turn: wheel ${c.side}`, `That swings the back of the trailer to the ${other[c.side]}, toward the bay.`];
@@ -302,7 +315,7 @@ export function deck() {
   if (HAND.on && m !== 'spotter') { stopCamera(); camWanted = true; }
   if (HEAD.on && m !== 'driver' && m !== 'tow') headStop();
   if (viewK !== m) { viewK = m; $('viewRow').hidden = !VIEWS[m]; $('viewRow').innerHTML = (VIEWS[m] || []).map(([v, l]) => v ? `<button type="button" data-v="${v}">${l}</button>` : '<span></span>').join(''); }
-  const v = viewNow(m); all('#viewRow button').forEach(b => attr(b, 'aria-pressed', b.dataset.v === v || b.dataset.v === 's:' + S.tow?.scenario && m === 'tow'));
+  const v = viewNow(m); all('#viewRow button').forEach(b => { const was = b.getAttribute('aria-pressed'); attr(b, 'aria-pressed', b.dataset.v === v || b.dataset.v === 's:' + S.tow?.scenario && m === 'tow'); if (was === 'false' && b.getAttribute('aria-pressed') === 'true' && $('viewRow').scrollWidth > $('viewRow').clientWidth) b.scrollIntoView({ inline: 'center', block: 'nearest' }); });
   all('[data-tog]').forEach(b => { const t = TOG[b.dataset.tog]; if (t.on) attr(b, 'aria-pressed', t.on()); if (t.show && b.closest('#jobMenu')) b.hidden = !t.show(); });
   if (st) { all('[data-easy]').forEach(b => attr(b, 'aria-pressed', (b.dataset.easy === '1') === S.easy)); text($('easyNote'), S.easy ? 'Spot, Drive and Tow start lined up.' : 'Spot, Drive and Tow start off line.'); }
 
@@ -319,12 +332,14 @@ export function deck() {
   const [n, u, l, t, p, tone] = screen(m); text($('scN'), n); text($('scU'), u); text($('scL'), l); text($('scT'), t); text($('scP'), p || ''); $('scr').className = tone || '';
   const wg = $('wheel'), wheel = m === 'tow'; if (wg.hidden === wheel) wg.hidden = !wheel;
   if (wheel) {                                                                                                       // where the wheel is, and in Easy where it should be
-    const aim = S.easy && !S.tow.done && !towMetrics().inside && !S.edge ? S.tow.coach?.aim : null, at = v => `${(50 + 50 * v / TK.maxSteer).toFixed(1)}%`;
+    const aim = S.tow.coach && !S.tow.done && !towMetrics().inside && !S.edge ? S.tow.coach?.aim : null, at = v => `${(50 + 50 * v / TK.maxSteer).toFixed(1)}%`;
     $('wheelDot').style.left = at(S.tk.d); $('wheelMark').hidden = aim == null; if (aim != null) $('wheelMark').style.left = at(aim);
     wg.classList.toggle('on', aim != null && !S.tow.coach.turn); text($('wheelTxt'), aim != null ? 'Keep the dot in the ring' : 'Wheel'); const deg = Math.round(S.tk.d / TK.maxSteer * 100); attr(wg, 'aria-label', `Steering wheel ${deg ? `${Math.abs(deg)}% ${deg > 0 ? 'right' : 'left'}` : 'straight'}`);
   }
+  const names = PAD.lit && NAMES[m]; if (SIGL[m]) all('#kSig .key').forEach(b => { const q = b.querySelector('kbd'); text(q, names ? names[b.dataset.sig] : q.dataset.k ||= q.textContent); });
+  if ($('towLesson').hidden === (m === 'tow')) $('towLesson').hidden = m !== 'tow'; if (m === 'tow') towDeck();
   const nb = $('deckNext'); nb.hidden = !next; if (next) { text(nb, next[0]); next = next[1]; }
   if (m === 'hookup' || m === 'tire') return stepDeck(J());
-  const c = m === 'tow' && S.easy && !S.tow.done ? S.tow.coach : null;                                              // Easy: the keys to press are lit amber
+  const c = m === 'tow' && !S.tow.done ? S.tow.coach : null;                                              // Easy: the keys to press are lit amber
   all('#kSig .key').forEach(b => { const k = b.dataset.sig; led(b, false, c && !S.sig[k] && (k === c.turn || k === { back: 'back', ahead: 'fwd', stop: 'stop' }[c.dir]), S.sig[k]); });
 }

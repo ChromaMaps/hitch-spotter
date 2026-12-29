@@ -1,5 +1,6 @@
 import { initAudio } from '../audio.js';
 import { HAND } from './hands.js';
+import { PAD } from './pad.js';
 import { SIGS } from '../sim/constants.js';
 
 import { hookOn } from '../sim/hookup.js';
@@ -17,10 +18,12 @@ const keySig={}, btnSig={};
 function syncSignals(){
   const use=!G.driverMode&&S.state==='run'&&(HAND.on||HAND.replay||window.__handOverride)&&HAND.out, sig=use?HAND.out.signal:'none';
   const moving=S.tk.v<-0.02||S.t-(S.lastBackT??-99)<1.5;
-  const hand={back:sig==='back', stop:sig==='stop', slow:sig==='slow'&&moving};
+  const turn=use?HAND.out.turn||'':'';                                                      // pointing left or right steers, and keeps a moving truck creeping
+  const hand={back:sig==='back', stop:sig==='stop', slow:(sig==='slow'||(turn&&sig==='none'))&&moving, left:turn==='left', right:turn==='right'};
   S.handSlowIgnored=sig==='slow'&&!moving;
-  for(const k of SIGS){ const kb=!!(keySig[k]||btnSig[k]||(window.__extSig&&window.__extSig[k])), hd=!!hand[k];
+  for(const k of SIGS){ const kb=!!(keySig[k]||btnSig[k]||PAD.sig[k]||(window.__extSig&&window.__extSig[k])), hd=!!hand[k];
     S.sig[k]=kb||hd; S.src[k]=hd&&!kb?'hand':kb?'key':''; }
+  if(keySig.left||keySig.right||btnSig.left||btnSig.right) S.pad.on=false;                    // keys take the wheel back from the controller
   if(S.sig.back) S.lastBackT=S.t;
 }
 const KEYMAP={arrowdown:'back',s:'back',shift:'slow',arrowleft:'left',a:'left',arrowright:'right',d:'right',arrowup:'fwd',w:'fwd',' ':'stop'};

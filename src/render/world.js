@@ -140,6 +140,18 @@ const bayEdge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
 towBay.add(bayEdge);
 const bayCones = [0, 1, 2, 3].map(() => { const c = pack(cone()), g = new THREE.Group(); c.scale.setScalar(1.25); g.add(c); g.userData.fall = 0; g.visible = false; scene.add(g); return g; }), _fall = new THREE.Vector3();
 
+// the line the trailer's wheels should follow into the bay, as dashes on the mat (Easy, and while the coach drives)
+const towPath = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ffb469', transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide })); towPath.visible = false; towPath.frustumCulled = false; scene.add(towPath);
+let pathOf = null;
+function drawPath(pts) {
+  const v = [], w = 0.09; let on = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], l = Math.hypot(bx - ax, by - ay) || 1; on += l; if (on % 0.9 > 0.55) continue;
+    const nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; v.push(ax + nx, 0.02, ay + ny, ax - nx, 0.02, ay - ny, bx + nx, 0.02, by + ny, bx + nx, 0.02, by + ny, ax - nx, 0.02, ay - ny, bx - nx, 0.02, by - ny);
+  }
+  towPath.geometry.dispose(); towPath.geometry = new THREE.BufferGeometry(); towPath.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+}
+
 // ---------- pose from the sim ----------
 const P = { ball: new THREE.Vector3(), coup: new THREE.Vector3() };
 function poseScene(dt, kind) {
@@ -159,7 +171,7 @@ function poseScene(dt, kind) {
   const was = { ...trailer.M }, snap = !hookOn() || S.hook !== hookShown || skip > 0; if (skip) skip--; hookShown = S.hook;                 // a new hookup starts from rest, without playing the old one backwards
   trailer.update(th, tg, ends, lamp, dt, snap); trailer.tint(guideKey === 'hook:chains' && !snap ? 1 : 0, dt);
   if (!snap) for (const [k, at, s] of [['latch', 0.8, 'latch'], ['pin', 0.16, 'nut'], ['pin', 0.78, 'pin'], ['stow', 0.95, 'clunk'], ['chainD', 0.16, 'chain'], ['chainD', 0.97, 'latch'], ['chainP', 0.16, 'chain'], ['chainP', 0.97, 'latch'], ['cord', 0.95, 'plug']]) if ((was[k] < at) !== (trailer.M[k] < at)) emit('sound', s);
-  towBay.visible = towOn;
+  towBay.visible = towOn; yard.cones.visible = !towOn; if (!towOn) towPath.visible = false;
   bayCones.forEach((g, i) => {
     g.visible = towOn; const c = towOn && S.tow.cones[i]; if (!c) return;
     g.userData.fall = c.hit ? Math.min(1, g.userData.fall + dt * 4) : 0; const f = g.userData.fall;       // a cone you hit is knocked over and pushed aside
@@ -169,7 +181,9 @@ function poseScene(dt, kind) {
     const bay = S.tow.bay;
     towBay.position.set(bay.x, 0, bay.y);
     towBay.rotation.y = -bay.ph - Math.PI / 2;
-    bayFill.scale.set(bay.w / 3.2, bay.l / 6.4, 1);
+    bayFill.scale.set(bay.w / 3.2, bay.l / 6.4, 1); bayEdge.scale.set(bay.w / 3.2, 1, bay.l / 6.4);
+    if (pathOf !== S.tow) { pathOf = S.tow; drawPath(S.tow.path); }
+    towPath.visible = (S.easy || S.tow.demo) && !S.tow.done;
     const m = towMetrics();
     bayFillMat.color.set(S.tow.done || m.inside ? '#8fe0b8' : '#ff8a3c');
     bayFillMat.opacity = S.tow.done ? 0.30 : m.inside ? 0.26 : 0.12;
@@ -243,7 +257,7 @@ function aiSpotter() {
 function spotterSignal() {
   if (driveActive()) return AI.sig;
   const g = S.sig;
-  return g.stop ? 'stop' : g.slow ? 'slow' : g.back ? 'back' : g.left ? 'left' : g.right ? 'right' : g.fwd ? 'fwd' : (HAND.on && HAND.out?.armed) ? 'ready' : 'none';
+  return g.stop ? 'stop' : S.src.left === 'hand' ? 'left' : S.src.right === 'hand' ? 'right' : g.slow ? 'slow' : g.back ? 'back' : g.left ? 'left' : g.right ? 'right' : g.fwd ? 'fwd' : (HAND.on && HAND.out?.armed) ? 'ready' : 'none';
 }
 // ---------- cameras ----------
 // glances in the driver's seat, yaw + to the left of straight ahead
@@ -288,15 +302,17 @@ function topCamera(dt) {
   let pts;
   if (hookOn()) pts = [[S.tr.x - 0.85, S.tr.y - 0.65], [S.tr.x + 0.45, S.tr.y + 0.65]];
   else pts = [...truckPoly(), ...trailerBox()];
+  const tow = S.state === 'tow' && S.tow, side = tow ? tow.bay.x > 0 ? -1 : 1 : 0;            // Tow from above: seen from the lane, across to the bay, so the long way runs along the screen
+  if (tow) pts = [...pts, ...tow.cones.map(c => [c.x, c.y])].map(([x, y]) => [y, x]);
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
   const m = hookOn() ? .12 : 1.6; x0 -= m; x1 += m; y0 -= m; y1 += m;
   const va = area(), W = innerWidth, H = innerHeight, vf = 42 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * W / H);
   const dBase = Math.max((x1 - x0) / 2 * W / Math.max(1, va.x1 - va.x0) / Math.tan(hf / 2), (y1 - y0) / 2 * H / Math.max(1, va.y1 - va.y0) / Math.tan(vf / 2) * 1.08);
   const d = hookOn() ? dBase * clamp(HC.zoom, 0.45, 2.2) : dBase;
   const k = TOP.init ? 1 - Math.exp(-dt * 2.5) : 1; TOP.init = true;
-  TOP.c.lerp(w3((x0 + x1) / 2, (y0 + y1) / 2, 0), k); TOP.d = lerp(TOP.d, d, k);
-  const el = hookOn() ? 1.48 : 1.18;                                     // hookup: true close-up top-down (~85°)
-  camera.position.set(TOP.c.x, TOP.c.y + Math.sin(el) * TOP.d, TOP.c.z + Math.cos(el) * TOP.d);
+  TOP.c.lerp(tow ? w3((y0 + y1) / 2, (x0 + x1) / 2, 0) : w3((x0 + x1) / 2, (y0 + y1) / 2, 0), k); TOP.d = lerp(TOP.d, d, k);
+  const el = hookOn() ? 1.48 : tow ? 0.95 : 1.18;                                     // hookup: true close-up top-down (~85°)
+  camera.position.set(TOP.c.x + side * Math.cos(el) * TOP.d, TOP.c.y + Math.sin(el) * TOP.d, TOP.c.z + (tow ? 0 : Math.cos(el) * TOP.d));
   camera.up.set(0, 1, 0); camera.lookAt(TOP.c); camera.fov = 42; camera.near = .1;
   return va;
 }
@@ -492,7 +508,7 @@ function easeOff() {
 }
 function viewKind() {
   if (S.state === 'tire' || !G.started) return 'guide';
-  if (driveActive()) { const p = G.drivePerspective; return ['both', 'dash', 'left', 'right', 'rear'].includes(p) ? 'cab' : p === 'full' ? 'full' : 'chase'; }
+  if (driveActive()) { const p = G.drivePerspective; return ['both', 'dash', 'left', 'right', 'rear'].includes(p) ? 'cab' : p === 'full' ? 'full' : p === 'above' ? 'top' : 'chase'; }
   if (hookOn()) return HC.angle === 'top' ? 'top' : HC.angle === 'pov' ? 'pov' : HC.angle === 'close' ? 'guide' : 'hookorbit';
   return V3.mode === 'top' ? 'top' : V3.mode === 'pov' ? 'pov' : 'guide';
 }

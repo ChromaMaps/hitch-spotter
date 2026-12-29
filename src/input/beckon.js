@@ -2,6 +2,7 @@
 // Come back (beckon) = Wave Lab v6 detector, unchanged.
 // Stop  = open palm facing the camera, fingers up, held still.   Overrides everything.
 // Slow  = palm facing the ground (arm out, pushing down), held.   Driver creeps back.
+// Point = index finger out sideways, the others folded, held.     Steers the hitch that way.
 // Input frames: {t, h:[{s:'R'|'L', lm:[63 image coords], wl:[63 world coords]}]}
 // Output per frame: {on, armed, anyHand, hands:{R|L:{sig,state,on,lm,armed,readyP}}}
 export const BeckonEngine=(()=>{
@@ -10,7 +11,8 @@ export const BeckonEngine=(()=>{
     startAmp:14,startDur:1.0,chain:0.6,maxHold:1.8,amp:14,maxDur:1.6,hold:0.9,need:2,mincut:1.0,beta:0.02,
     latRatio:2.0,maxTravel:1.4,flipFacing:false,flipLabel:false,
     stop:true,stopFace:-0.5,stopUp:50,stopWin:0.3,stopMove:0.2,stopTilt:10,stopOn:0.15,stopOff:0.3,stopFaceOff:0.1,
-    slow:true,slowFace:0.6,slowFz:0.4,slowFy:0.6,slowLow:0.95,slowOn:0.45,slowOff:0.35};
+    slow:true,slowFace:0.6,slowFz:0.4,slowFy:0.6,slowLow:0.95,slowOn:0.45,slowOff:0.35,
+    pointOn:0.25,pointOff:0.3,pointFlat:1.6,pointReach:1.15,pointFold:1.1};
   const P={...DEF}; let AR=16/9;
 
   class OneEuro{
@@ -35,7 +37,10 @@ export const BeckonEngine=(()=>{
     const nl=Math.hypot(...n)||1;                       // palm normal: z<0 palm faces the camera, y>0 palm faces the ground
     const up=Math.atan2((l9.x-l0.x)*AR,-(l9.y-l0.y))/D2R; // 0 = fingers straight up in the picture
     const fl=Math.hypot(vx,vy,vz)||1;                     // finger direction: fz>0 points away from the camera, fy>0 points down
-    return {pitch,lat,back:!palmCam,wx:l0.x*AR,wy:l0.y,hl:Math.max(hl,1e-3),nzc:n[2]/nl,nyc:n[1]/nl,up,fz:vz/fl,fy:vy/fl};
+    // pointing: the index finger is straight, the other three are folded, and it lies flatter than it stands
+    const D=i=>{ const q=pt(h.wl,i); return Math.hypot(q.x-w0.x,q.y-w0.y,q.z-w0.z); }, l5=pt(h.lm,5), l8=pt(h.lm,8), px=(l8.x-l5.x)*AR, py=l8.y-l5.y;
+    const reach=D(8)>P.pointReach*D(6)&&[12,16,20].every(i=>D(i)<P.pointFold*D(i-2)), point=reach&&Math.abs(px)>P.pointFlat*Math.abs(py)&&Math.abs(px)>0.45*hl?(px>0?'left':'right'):'';   // the picture is not mirrored: your left is its right
+    return {pitch,lat,point,back:!palmCam,wx:l0.x*AR,wy:l0.y,hl:Math.max(hl,1e-3),nzc:n[2]/nl,nyc:n[1]/nl,up,fz:vz/fl,fy:vy/fl};
   }
 
   class Det{
@@ -58,11 +63,12 @@ export const BeckonEngine=(()=>{
       if(wasOn&&this.ps.stop.on&&!(this.stopC.face&&this.stopC.up)&&this.ps.stop.b0!=null&&t-this.ps.stop.b0>=P.stopFaceOff){ this.ps.stop.on=false; this.stopOn=false; }
       // slow: palm faces the ground and the fingers point out to the side or toward the camera (not curled back toward you, as when a hand drops)
       this.slowC={face:this.ny>P.slowFace, fingers:f.fz<P.slowFz&&f.fy<P.slowFy, low:f.wy<P.slowLow};
+      const pl=this.pose(t,'left',f.point==='left',P.pointOn,P.pointOff), pr=this.pose(t,'right',f.point==='right',P.pointOn,P.pointOff); this.point=pl&&!pr?'left':pr&&!pl?'right':'';
       this.slowOn=P.slow&&this.pose(t,'slow',this.slowC.face&&this.slowC.fingers&&this.slowC.low,P.slowOn,P.slowOff);
     }
     reset(){ this.f=new OneEuro(); this.lf=new OneEuro(); this.buf=[]; this.swings=[]; this.mode=0; this.ext=null; this.extT=0; this.cur=0; this.curT=0; this.nearT=0;
       this.armT=null; this.readyP=0; this.on=false; this.onT=0; this.offT=-99; this.runReg=false; this.lastValid=-99; this.lastSeen=-99;
-      this.state='nohand'; this.sig=0; this.lat=0; this.f0=null; this.nz=null; this.ny=null; this.stopOn=false; this.slowOn=false; this.ps={}; }
+      this.state='nohand'; this.sig=0; this.lat=0; this.f0=null; this.nz=null; this.ny=null; this.stopOn=false; this.slowOn=false; this.point=''; this.ps={}; }
     update(t,f){
       if(t-this.lastSeen>0.5){ const keep=this.swings, was=this.armT!=null, ls=this.lastSeenPrev; this.reset(); this.swings=keep; if(was) this.disarms.push({t:ls??t,why:'lost'}); this.offT=t; }
       this.lastSeenPrev=t; this.lastSeen=t; this.f0=f;
@@ -118,7 +124,7 @@ export const BeckonEngine=(()=>{
       if(kind==='ok') this.lastValid=tc;
     }
     evalState(t,present){
-      if(!present && t-this.lastSeen>0.25){ if(this.on) this.offT=t; this.on=false; this.stopOn=false; this.slowOn=false; this.ps={}; this.state='nohand'; return; }
+      if(!present && t-this.lastSeen>0.25){ if(this.on) this.offT=t; this.on=false; this.stopOn=false; this.slowOn=false; this.point=''; this.ps={}; this.state='nohand'; return; }
       const win=P.maxDur*2+0.5;
       // start: the last `need` qualifying swings, made after the ready pose, must follow each other back to back
       const cand=this.armT==null?[]:this.swings.filter(s=>s.kind==='ok'&&t-s.tc<=win&&s.tc>this.offT&&s.tc>this.armT&&s.amp>=P.startAmp&&s.dur<=P.startDur);
@@ -166,10 +172,11 @@ export const BeckonEngine=(()=>{
       // a stop cancels any beckon in progress: beckoning has to start again (a fresh chain of swings) after the stop
       if(stopNow){ if(d.on) d.on=false; d.offT=fr.t; }
       d.evalState(fr.t,!!h);
-      if(h){ out.hands[side]={sig:d.sig,state:d.state,on:d.on,lm:h.lm,armed:d.armT!=null,readyP:d.readyP,stop:d.stopOn,slow:d.slowOn,
+      if(h){ out.hands[side]={sig:d.sig,state:d.state,on:d.on,lm:h.lm,armed:d.armT!=null,readyP:d.readyP,stop:d.stopOn,slow:d.slowOn,point:d.point,
           stopP:d.ps.stop?.prog||0,slowP:d.ps.slow?.prog||0,nz:d.nz,ny:d.ny}; out.anyHand=true; out.armed=out.armed||d.armT!=null; }
       out.on=out.on||d.on; out.maybe=out.maybe||d.state==='maybe'; out.stop=out.stop||d.stopOn; out.slow=out.slow||d.slowOn;
     }
+    const dirs=['R','L'].map(k=>E.dets[k].point).filter(Boolean); out.turn=out.stop||(dirs.length===2&&dirs[0]!==dirs[1])?'':dirs[0]||'';
     // the one signal the driver acts on: stop > slow > come back
     out.signal=out.stop?'stop':out.slow?'slow':out.on?'back':'none';
     return out;
