@@ -1,7 +1,7 @@
 // Tire change safety simulator (pure sim: zero DOM, Three.js, or UI imports).
 // Field procedure for changing a flat rear tire with the kit stored in a Chevrolet or Ford pickup
 // (scissor jack, handle, wheel wrench, wheel blocks):
-//   block -> loosen nuts on ground -> jack up -> nuts off -> swap flat for spare
+//   block -> loosen nuts on ground -> set the jack -> raise -> nuts off -> flat off -> spare on
 //   -> nuts on by hand -> lower -> tighten in a star pattern.
 // Order and jack position follow the Silverado and F-150 owner's manuals: block the wheel diagonally
 // opposite, lift under the rear axle beside the flat, never under the differential.
@@ -10,15 +10,18 @@ import { S } from './state.js';
 
 const STAR_ORDER = [0, 3, 1, 4, 2, 5]; // 6-lug opposite star pattern
 
+// One move per step, like the hookup.
 const TIRE_STEPS = [
-  { k: 'chock',   key: 'Block',    title: 'Block the opposite wheel',  btn: 'Place wheel blocks',   why: 'Block the wheel diagonally across from the flat, front and back, so the truck cannot roll.' },
-  { k: 'break',   key: 'Loosen',   title: 'Loosen the nuts, half a turn', btn: 'Loosen all six',    why: 'Do this while the tire is still on the ground, so the wheel cannot spin.' },
-  { k: 'jack',    key: 'Raise',    title: 'Raise the truck',           btn: 'Jack it up', why: 'Use the jack from under the rear seat. It goes under the axle beside the flat, never under the differential. Turn it from behind the bumper.', hold: true },
-  { k: 'lugsOff', key: 'Nuts off', title: 'Take the nuts off',         btn: 'Take nuts off',        why: 'Keep all six on the tool bag so none roll away.' },
-  { k: 'swap',    key: 'Swap',     title: 'Swap the flat for the spare', btn: 'Swap the wheel',     why: 'Pull the flat straight off the studs. Hang the spare with the valve stem facing out.' },
-  { k: 'lugsOn',  key: 'Nuts on',  title: 'Start the nuts by hand',    btn: 'Start nuts by hand',   why: 'Get all six snug so the wheel sits flat on the hub.' },
-  { k: 'lower',   key: 'Lower',    title: 'Lower the truck',           btn: 'Let it down', why: 'Put the weight on the tire before the final tightening.', hold: true },
-  { k: 'torque',  key: 'Tighten',  title: 'Tighten in a star pattern', btn: 'Tighten all six', why: 'Cross to the opposite nut each time. Check them with a torque wrench as soon as you can.' },
+  { k: 'chock',   key: 'Block',    title: 'Block the opposite wheel',  btn: 'Place the blocks',   why: 'One in front, one behind, diagonally across from the flat, so the truck cannot roll.' },
+  { k: 'break',   key: 'Loosen',   title: 'Loosen the nuts',           btn: 'Loosen the nuts',    why: 'Half a turn each, while the tire is still on the ground and cannot spin.' },
+  { k: 'set',     key: 'Set jack', title: 'Set the jack',              btn: 'Set the jack',       why: 'Under the axle, right beside the flat. Never under the round housing in the middle.' },
+  { k: 'jack',    key: 'Raise',    title: 'Raise the truck',           btn: 'Raise the truck',    why: 'Turn the handle from behind the bumper until the tire is clear of the ground.', hold: true },
+  { k: 'lugsOff', key: 'Nuts off', title: 'Take the nuts off',         btn: 'Take the nuts off',  why: 'Keep all six together on the tool bag.' },
+  { k: 'pull',    key: 'Flat off', title: 'Pull the flat off',         btn: 'Pull the flat off',  why: 'Straight toward you, then lay it down out of the way.' },
+  { k: 'hang',    key: 'Spare on', title: 'Hang the spare',            btn: 'Hang the spare',     why: 'Line up the holes, then push it straight onto the studs. Valve stem faces out.' },
+  { k: 'lugsOn',  key: 'Nuts on',  title: 'Start the nuts by hand',    btn: 'Start the nuts',     why: 'Get all six snug so the wheel sits flat.' },
+  { k: 'lower',   key: 'Lower',    title: 'Lower the truck',           btn: 'Lower the truck',    why: 'The tire has to be on the ground before the final tightening.', hold: true },
+  { k: 'torque',  key: 'Tighten',  title: 'Tighten in a star',         btn: 'Tighten the nuts',   why: 'Go across to the opposite nut each time. Check them with a torque wrench as soon as you can.' },
 ];
 
 function initTire() {
@@ -33,12 +36,14 @@ function initTire() {
   S.tire = {
     chocked: false,
     broken: false,
+    set: false,      // the jack stands under the axle
     lift: 0,         // 0 = on ground, 1 = raised 10 cm clear
     goal: null,      // where the jack is heading by itself
     drop: false,     // letting the truck down onto the spare
     pumping: 0,      // +1 raising, -1 lowering
     lugsOff: false,
-    swapped: false,
+    pulled: false,   // the flat is off
+    swapped: false,  // the spare is on
     lugsOn: false,
     lowered: false,
     torqued: [],     // indices in STAR_ORDER
@@ -56,7 +61,9 @@ function tireStepDone(k, t = S.tire) {
     case 'break':   return t.broken;
     case 'jack':    return t.lift >= 0.96 || t.lugsOff || t.swapped || t.lugsOn || t.lowered;
     case 'lugsOff': return t.lugsOff;
-    case 'swap':    return t.swapped;
+    case 'set':     return t.set;
+    case 'pull':    return t.pulled;
+    case 'hang':    return t.swapped;
     case 'lugsOn':  return t.lugsOn;
     case 'lower':   return t.lowered;
     case 'torque':  return t.torqued.length >= 6;
@@ -90,9 +97,17 @@ function tireAct(action, nut) {
     t.broken = true;
     return true;
   }
+  if (action === 'set') {
+    if (t.set) return true;
+    if (!t.chocked) { tireErr(t, 'Block the opposite wheel before you set the jack.'); return false; }
+    if (!t.broken) { tireErr(t, 'Loosen the nuts first, while the tire is on the ground.'); return false; }
+    t.set = true;
+    return true;
+  }
   if (action === 'jack') {
     if (!t.chocked) { tireErr(t, 'Block the opposite wheel before you raise the truck.'); return false; }
     if (!t.broken) { tireErr(t, 'Loosen the nuts on the ground before you lift.'); return false; }
+    if (!t.set) { tireErr(t, 'Set the jack under the axle first.'); return false; }
     t.lift = 1;
     emit('sound', 'clunk');
     return true;
@@ -101,6 +116,7 @@ function tireAct(action, nut) {
     if (t.goal != null || tireStepDone(action === 'raise' ? 'jack' : 'lower', t)) return true;
     if (!t.chocked) { tireErr(t, 'Block the opposite wheel before you raise the truck.'); return false; }
     if (action === 'raise' && !t.broken) { tireErr(t, 'Loosen the nuts on the ground before you lift.'); return false; }
+    if (action === 'raise' && !t.set) { tireErr(t, 'Set the jack under the axle first.'); return false; }
     if (action === 'drop' && !t.lugsOn) { tireErr(t, 'Start all six nuts by hand before you lower the truck.'); return false; }
     t.drop = action === 'drop'; t.goal = t.drop ? 0 : 1;
     return true;
@@ -115,8 +131,13 @@ function tireAct(action, nut) {
     t.lugsOff = true;
     return true;
   }
-  if (action === 'swap') {
+  if (action === 'pull') {
     if (!t.lugsOff) { tireErr(t, 'Take all six nuts off before you pull the flat.'); return false; }
+    t.pulled = true;
+    return true;
+  }
+  if (action === 'hang') {
+    if (!t.pulled) { tireErr(t, 'Pull the flat off before you hang the spare.'); return false; }
     t.swapped = true;
     return true;
   }
@@ -147,6 +168,20 @@ function tireAct(action, nut) {
   return false;
 }
 
+/** Normal: you click a part, and it does the next thing that part can do. */
+function tirePart(id) {
+  const t = S.tire; if (!t || t.goal != null) return false;
+  if (id === 'blocks') return tireAct('chock');
+  if (id === 'flat') return tireAct('pull');
+  if (id === 'spare') return tireAct('hang');
+  if (id === 'jack') return tireAct(!t.set ? 'set' : t.lift < 0.96 ? 'raise' : 'drop');
+  if (id === 'nuts') {
+    if (t.lugsOn) { tireErr(t, 'Lower the truck onto the spare before the final tightening.'); return false; }
+    return tireAct(!t.broken ? 'break' : t.lugsOff ? 'lugsOn' : 'lugsOff');
+  }
+  return false;
+}
+
 /** Undo the last step. Never counts as a mistake. */
 function tireBack(all = false) {
   const t = S.tire; if (!t || t.goal != null) return false;
@@ -156,8 +191,10 @@ function tireBack(all = false) {
   else if (t.lugsOn && t.lift < 0.99) t.goal = 1;                       // part way down: back up first
   else if (t.lugsOn) t.lugsOn = false;
   else if (t.swapped) t.swapped = false;
+  else if (t.pulled) t.pulled = false;
   else if (t.lugsOff) t.lugsOff = false;
   else if (t.lift > 0.001) t.goal = 0;
+  else if (t.set) t.set = false;
   else if (t.broken) t.broken = false;
   else if (t.chocked) t.chocked = false;
   else return false;
@@ -171,13 +208,14 @@ function tireStep(dt) {
   const t = S.tire;
   if (!t || t.done) return;
   if (t.goal != null) {
-    const d = t.goal - t.lift, v = dt * (d > 0 ? 0.075 : 0.09);          // about 13 s up, 11 s down
+    const d = t.goal - t.lift, v = dt * (d > 0 ? 0.11 : 0.12);           // about 9 s up, 8 s down
     if (Math.abs(d) <= v) { t.lift = t.goal; t.goal = null; if (t.drop) { t.drop = false; t.lowered = true; } emit('sound', 'clunk'); } else t.lift += Math.sign(d) * v;
     return;
   }
   if (t.pumping > 0) {
     if (!t.chocked) { t.pumping = 0; tireErr(t, 'Block the opposite wheel before you raise the truck.'); return; }
     if (!t.broken) { t.pumping = 0; tireErr(t, 'Loosen the nuts on the ground before you lift.'); return; }
+    if (!t.set) { t.pumping = 0; tireErr(t, 'Set the jack under the axle first.'); return; }
     t.lift = Math.min(1, t.lift + dt * 0.2);
     if (t.lift >= 1) { t.pumping = 0; emit('sound', 'clunk'); }
   } else if (t.pumping < 0) {
@@ -187,4 +225,4 @@ function tireStep(dt) {
   }
 }
 
-export { STAR_ORDER, TIRE_STEPS, tireBack, initTire, tireAct, tireNextStep, tireSkip, tireStep, tireStepDone };
+export { STAR_ORDER, TIRE_STEPS, tireBack, initTire, tireAct, tirePart, tireNextStep, tireSkip, tireStep, tireStepDone };

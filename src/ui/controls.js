@@ -81,8 +81,8 @@ function driveDisplay(){
     else {
       tb.hidden=false;
       const next=tireNextStep();
-      const doneIdx=next?TIRE_STEPS.findIndex(s=>s.k===next.k):8;
-      $('tbStep').textContent=next?`Step ${doneIdx+1} of 8`:'Complete';
+      const doneIdx=next?TIRE_STEPS.findIndex(s=>s.k===next.k):TIRE_STEPS.length;
+      $('tbStep').textContent=next?`Step ${doneIdx+1} of ${TIRE_STEPS.length}`:'Complete';
       $('tbErr').textContent=S.tire.errs.length?`${S.tire.errs.length} mistake${S.tire.errs.length===1?'':'s'}`:'No mistakes';
       if(next){
         $('tbTitle').textContent=next.title;

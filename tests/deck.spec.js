@@ -8,7 +8,7 @@ const S = (page, f) => page.evaluate(f);
 // play a tire step to its end at speed: the jack runs in the sim, the rest with the picture
 const settle = page => page.evaluate(() => { const H = window.__hitch, t = H.R.world.tire; for (let i = 0; i < 900 && (t.playing() || i < 2); i++) { H.step(0.05); t.update(0.05); } });
 const go = async (page, label) => { await expect(page.locator('#hkGo')).toHaveText(label, { timeout: 20_000 }); await page.click('#hkGo'); await expect.poll(() => S(page, () => !!window.__hitch.R.world.tire.playing()), { timeout: 20_000 }).toBe(true); await settle(page); };
-const TIRE = ['Place wheel blocks', 'Loosen all six', 'Jack it up', 'Take nuts off', 'Swap the wheel', 'Start nuts by hand', 'Let it down', 'Tighten all six'];
+const TIRE = ['Place the blocks', 'Loosen the nuts', 'Set the jack', 'Raise the truck', 'Take the nuts off', 'Pull the flat off', 'Hang the spare', 'Start the nuts', 'Lower the truck', 'Tighten the nuts'];
 
 test('tire: one button from start to finish, then Back all the way to the start', async ({ page }) => {
   const errors = await open(page);
@@ -17,7 +17,7 @@ test('tire: one button from start to finish, then Back all the way to the start'
   for (const l of TIRE) await go(page, l);
   await expect(page.locator('#scT')).toHaveText('Tire changed');
   expect(await S(page, () => window.__hitch.S.tire.errs)).toEqual([]);
-  for (let i = 0; i < 12 && await page.locator('#hkBack').isEnabled(); i++) { await page.click('#hkBack'); await settle(page); await page.waitForTimeout(120); }
+  for (let i = 0; i < 14 && await page.locator('#hkBack').isEnabled(); i++) { await page.click('#hkBack'); await settle(page); await page.waitForTimeout(120); }
   expect(await S(page, () => { const { chocked, broken, lift, lugsOff, swapped, lugsOn, lowered, torqued } = window.__hitch.S.tire; return { chocked, broken, lift, lugsOff, swapped, lugsOn, lowered, n: torqued.length }; })).toEqual({ chocked: false, broken: false, lift: 0, lugsOff: false, swapped: false, lugsOn: false, lowered: false, n: 0 });
   expect(errors).toEqual([]);
 });
@@ -27,26 +27,31 @@ test('tire: every step takes its time, and Skip jumps to the end of it', async (
   await job(page, 'tire');
   const secs = await S(page, () => {
     const H = window.__hitch, t = H.R.world.tire, out = {};
-    for (const [k, a] of [['chock', 'chock'], ['break', 'break'], ['jack', 'raise'], ['lugsOff', 'lugsOff'], ['swap', 'swap'], ['lugsOn', 'lugsOn'], ['lower', 'drop'], ['torque', 'star']]) { H.tireAct(a); let n = 0; do { H.step(0.05); t.update(0.05); n++; } while (t.playing() && n < 2000); out[k] = n * 0.05; }
+    for (const [k, a] of [['chock', 'chock'], ['break', 'break'], ['set', 'set'], ['jack', 'raise'], ['lugsOff', 'lugsOff'], ['pull', 'pull'], ['hang', 'hang'], ['lugsOn', 'lugsOn'], ['lower', 'drop'], ['torque', 'star']]) { H.tireAct(a); let n = 0; do { H.step(0.05); t.update(0.05); n++; } while (t.playing() && n < 2000); out[k] = n * 0.05; }
     return out;
   });
-  expect(secs.chock).toBeGreaterThan(5);
-  for (const k of ['break', 'jack', 'lugsOff', 'swap', 'lugsOn', 'lower', 'torque']) { expect(secs[k], k).toBeGreaterThan(10); expect(secs[k], k).toBeLessThan(25); }
+  for (const [k, s] of Object.entries(secs)) { expect(s, k).toBeGreaterThan(4.5); expect(s, k).toBeLessThan(k === 'torque' ? 13 : 12); }        // slow enough to follow, short enough to be one move
   await page.click('#jobReset');
   await page.click('#hkGo');
   await expect(page.locator('#hkAlt')).toHaveText('Skip', { timeout: 20_000 });
   await page.click('#hkAlt');
-  await expect(page.locator('#hkGo')).toHaveText('Loosen all six');
+  await expect(page.locator('#hkGo')).toHaveText('Loosen the nuts');
+  await expect(page.locator('#hkAlt')).toHaveText('Watch again');
+  await page.click('#hkAlt');                                                     // plays the blocks again and changes nothing
+  await expect.poll(() => S(page, () => window.__hitch.R.world.tire.playing())).toBe('chock');
+  await settle(page);
+  expect(await S(page, () => [window.__hitch.S.tire.chocked, window.__hitch.S.tire.broken])).toEqual([true, false]);
 });
 
 test('tire, Normal: the wrong step is refused and counted, and the nuts go in star order', async ({ page }) => {
   const errors = await open(page);
   await S(page, () => { window.__hitch.S.easy = false; });
   await job(page, 'tire');
-  const pick = async k => { await page.click(`#hkSteps [data-step=${k}]`); await settle(page); await page.waitForTimeout(200); };
-  await pick('lugsOff');
-  expect(await S(page, () => [window.__hitch.S.tire.lugsOff, window.__hitch.S.tire.errs.length])).toEqual([false, 1]);
-  for (const k of ['chock', 'break', 'jack', 'lugsOff', 'swap', 'lugsOn', 'lower']) await pick(k);
+  const pick = async k => { await page.locator(`#labs .lab[aria-label="${k}"]`).dispatchEvent('click'); await settle(page); await page.waitForTimeout(200); };
+  await pick('Flat');
+  expect(await S(page, () => [window.__hitch.S.tire.pulled, window.__hitch.S.tire.errs.length])).toEqual([false, 1]);
+  for (const k of ['Wheel blocks', 'Wheel nuts', 'Jack', 'Jack handle', 'Wheel nuts', 'Flat', 'Spare', 'Wheel nuts', 'Jack handle']) await pick(k);
+  expect(await S(page, () => [window.__hitch.S.tire.lowered, window.__hitch.S.tire.errs.length])).toEqual([true, 1]);
   await S(page, () => window.__hitch.tireAct('torque', 1));                       // not the first nut in the star
   expect(await S(page, () => window.__hitch.S.tire.torqued.length)).toBe(0);
   for (const i of [0, 3, 1, 4, 2, 5]) { await page.evaluate(i => window.__hitch.tireAct('torque', i), i); await settle(page); }
@@ -350,7 +355,7 @@ test('tire, Normal: every nut can be clicked in every view', async ({ page }) =>
   await open(page);
   await S(page, () => { window.__hitch.S.easy = false; });
   await job(page, 'tire');
-  await S(page, () => { const H = window.__hitch; for (const k of ['chock', 'break', 'raise', 'lugsOff', 'swap', 'lugsOn', 'drop']) { H.tireAct(k); for (let i = 0; i < 400; i++) H.step(0.05); H.R.world.skipMoves(); } });
+  await S(page, () => { const H = window.__hitch; for (const k of ['chock', 'break', 'set', 'raise', 'lugsOff', 'pull', 'hang', 'lugsOn', 'drop']) { H.tireAct(k); for (let i = 0; i < 400; i++) H.step(0.05); H.R.world.skipMoves(); } });
   for (const v of ['close', 'pov', 'behind', 'low', 'high', 'other']) {
     await page.click(`#viewRow [data-v=${v}]`);
     const free = () => S(page, () => { const n = [...document.querySelectorAll('.lab.nut')].filter(b => !b.hidden); return n.filter(b => { const r = b.querySelector('i').getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return e?.closest('.lab') === b; }).length; });

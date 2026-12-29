@@ -11,7 +11,7 @@ import { initAudio, isMuted, setMuted } from '../audio.js';
 import { HK } from '../sim/constants.js';
 import { offset } from '../sim/geometry.js';
 import { act, hookBack, hookGeom, hookSkip, hookOn, hotspots, stepDone } from '../sim/hookup.js';
-import { STAR_ORDER, TIRE_STEPS, tireAct, tireBack, tireNextStep, tireSkip, tireStepDone } from '../sim/tire.js';
+import { STAR_ORDER, TIRE_STEPS, tireAct, tireBack, tirePart, tireNextStep, tireSkip, tireStepDone } from '../sim/tire.js';
 import { TOW_CFG, towMetrics } from '../sim/tow.js';
 import { TK } from '../sim/constants.js';
 import { lugAt } from '../render/art/shop.js';
@@ -107,7 +107,7 @@ const HOOK = [
   { k: 'liftTest', name: 'Lift test', title: 'Test the latch', why: 'Jack up a little. If the back of the truck lifts too, the latch has hold of the ball.', btn: 'Do the lift test', act: 'lift' },
   { k: 'stowed', name: 'Jack up', title: 'Lift and stow the jack', why: 'Lift the foot well clear of the ground, then stow it so it cannot drag.', btn: 'Stow the jack', act: 'liftstow' },
   { k: 'chains', name: 'Chains', title: 'Cross the safety chains', why: 'Each chain goes under the coupler to the opposite side, so they make an X.', btn: 'Show me how', act: 'cross', move: 'chain' },
-  { k: 'inspected', name: 'Receiver', title: 'Check the receiver pin', why: 'This is the pin that holds the ball mount in the truck. Look for the pin and its clip.', btn: 'Pin and clip are in', act: 'inspect' },
+  { k: 'inspected', name: 'Receiver', title: 'Check the receiver pin', why: 'This is the pin that holds the ball mount in the truck. Look for the pin and its clip.', btn: 'Check the pin', act: 'inspect' },
   { k: 'cord', name: 'Cord', title: 'Plug in the light cord', why: 'Run it above the chains so it cannot drag or get pinched.', btn: 'Plug it in', act: 'cord', move: 'cord' },
   { k: 'lights', name: 'Lights', title: 'Check the lights', why: 'The driver works the brakes, then left, then right. You watch from behind.', btn: 'Start the light check', act: 'lights' },
 ];
@@ -117,12 +117,12 @@ const hookNow = () => { const p = R.world.trailer.playing(S.hook); return HOOK.f
 const HOOK_JOB = {
   list: HOOK, done: stepDone, now: hookNow, moving: hookMoving, over: () => S.state === 'hooked', key: () => S.hook, run: act,
   back() { if (S.state === 'hooked') $('result').style.display = 'none'; hookBack(); }, held: () => S.hook.goal != null, started: () => S.hook.L > 0.001 || ['inspected', 'sel', 'chainD', 'chainP', 'cord'].some(k => S.hook[k]),
-  finish: () => act('finish'), again() { S.state = 'run'; goMode('hookup'); }, skip: hookSkip,
+  finish: () => act('finish'), again() { S.state = 'run'; goMode('hookup'); }, skip: hookSkip, replay: k => R.world.trailer.replay(k),
 };
 const RIG = () => R.world.tire, TIRE_DO = { jack: 'raise', lower: 'drop', torque: 'star' };
-const TIRE = TIRE_STEPS.map(t => ({ k: t.k, name: t.key, title: t.title, why: t.why, btn: t.btn, act: TIRE_DO[t.k] || t.k }));
+const TIRE = TIRE_STEPS.map(t => ({ k: t.k, name: t.key, title: t.title, why: t.why, btn: t.btn, act: TIRE_DO[t.k] || t.k, move: TIRE_DO[t.k] ? '' : t.k }));
 const TIRE_JOB = {
-  list: TIRE, done: tireStepDone, now: () => TIRE.find(t => t.k === (RIG().playing() || tireNextStep()?.k)), moving: () => RIG().playing(), over: () => S.tire.done && !RIG().playing(), key: () => S.tire, run: k => tireAct(k),
+  list: TIRE, done: tireStepDone, now: () => TIRE.find(t => t.k === (RIG().playing() || tireNextStep()?.k)), replay: k => RIG().replay(k), moving: () => RIG().playing(), over: () => S.tire.done && !RIG().playing(), key: () => S.tire, run: k => tireAct(k),
   back: () => tireBack(true), held: () => !!RIG().playing(), started: () => S.tire.chocked, again: () => enterTireMode(), skip: tireSkip,
 };
 const J = () => mode() === 'tire' ? TIRE_JOB : HOOK_JOB;
@@ -137,7 +137,6 @@ function playPending() {
 const steps = $('hkSteps');
 steps.addEventListener('click', e => {
   const b = e.target.closest('button'), j = J(); if (!b) return; initAudio(); const k = b.dataset.step;
-  if (!S.easy && j === TIRE_JOB) { if (!j.moving() && !j.done(k)) j.run(TIRE.find(t => t.k === k).act); return; }                  // Normal: you pick the step
   if (j.done(k)) { $('result').style.display = 'none'; pend = null; rewind = k; }
 });
 $('hkBack').addEventListener('click', () => { initAudio(); pend = null; J().back(); });
@@ -146,27 +145,27 @@ $('hkGo').addEventListener('click', () => {
   if (j.over()) return j.again();
   const s = S.easy && j.list.find(q => !j.done(q.k)); if (s) play(s, j); else j.finish?.();
 });
-const lastMove = () => { const i = HOOK.findIndex(s => !stepDone(s.k)); return HOOK[(i < 0 ? HOOK.length : i) - 1]?.move; };   // the finished step just before this one, if it can be replayed
+const lastMove = j => { const i = j.list.findIndex(s => !j.done(s.k)); return j.list[(i < 0 ? j.list.length : i) - 1]?.move; };   // the finished step just before this one, if it can be replayed
 $('hkAlt').addEventListener('click', () => {
   const j = J(); initAudio(); if (pend) return;
-  if (j.moving()) { j.skip(); R.world.skipMoves(); } else if (j === HOOK_JOB) { if (!S.easy) act('lights'); else if (lastMove()) R.world.trailer.replay(lastMove()); }
+  if (j.moving()) { j.skip(); R.world.skipMoves(); } else if (S.easy) { if (lastMove(j)) j.replay(lastMove(j)); } else if (j === HOOK_JOB) act('lights');
 });
 let stepsKey = null;
 function stepDeck(j) {
-  if (stepsKey !== j.key()) {                                         // a new run: lay out the steps. In Normal the tire steps are shuffled, so the order is yours to know
-    stepsKey = j.key(); rewind = pend = null; const mix = !S.easy && j === TIRE_JOB ? j.list.map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(q => q[1]) : j.list;
-    steps.innerHTML = mix.map(s => `<button type="button" data-step="${s.k}"><i></i>${s.name}</button>`).join('');
+  if (stepsKey !== j.key()) {                                         // a new run: lay out the steps
+    stepsKey = j.key(); rewind = pend = null;
+    steps.innerHTML = j.list.map(s => `<button type="button" data-step="${s.k}"><i></i>${s.name}</button>`).join('');
   }
   playPending();
-  const tire = j === TIRE_JOB, pick = tire && !S.easy, moving = j.moving() || (pend ? 'look' : ''), now = pend?.s || j.now(), done = j.over(), allDone = j.list.every(s => j.done(s.k));
+  const tire = j === TIRE_JOB, moving = j.moving() || (pend ? 'look' : ''), now = pend?.s || j.now(), done = j.over(), allDone = j.list.every(s => j.done(s.k));
   if (rewind && !j.held()) { if (j.done(rewind)) j.back(); else rewind = null; }
-  steps.hidden = !S.easy && !tire; steps.classList.toggle('pick', pick); steps.style.setProperty('--n', j.list.length); $('hkFree').hidden = S.easy || tire;
-  for (const b of steps.children) { const k = b.dataset.step, cur = !done && now?.k === k && (S.easy || !!moving); led(b, j.done(k) && !cur, cur); b.disabled = pick ? !!moving || j.done(k) || (k === 'torque' && S.tire.lowered) : !j.done(k); }
-  const go = $('hkGo'), alt = $('hkAlt'), showing = moving && (now?.k === 'chains' ? 'Watch…' : 'Working…'), idle = pick && !moving && !done;
-  text(go, done ? 'Start again' : showing || (idle ? S.tire.lowered ? 'Click the nuts on the wheel' : 'Pick the next step' : S.easy && !allDone ? now.btn : 'Finish')); go.disabled = (!!moving && !done) || idle;
+  steps.hidden = !S.easy; steps.style.setProperty('--n', j.list.length); $('hkFree').hidden = S.easy; text($('hkFree'), tire && S.tire.done ? '' : tire && S.tire.lowered ? 'Click the nuts on the wheel, crossing over each time.' : `Click the parts on the ${tire ? 'truck' : 'trailer'}, in the order you would do them.`);
+  for (const b of steps.children) { const k = b.dataset.step, cur = !done && now?.k === k && (S.easy || !!moving); led(b, j.done(k) && !cur, cur); b.disabled = !j.done(k); }
+  const go = $('hkGo'), alt = $('hkAlt'), showing = moving && (now?.k === 'chains' ? 'Watch…' : 'Working…'), idle = tire && !S.easy && !moving && !done;
+  text(go, done ? 'Start again' : showing || (S.easy && !allDone ? now.btn : 'Finish')); go.disabled = (!!moving && !done); go.hidden = idle; go.classList.toggle('go', S.easy || done);                                  // Normal: Finish waits in plain colours, it is not the next step
   $('hkBack').disabled = done ? false : j.held() || !j.started();
   const skip = moving && !pend && !(j === HOOK_JOB && S.hook.lightTimer !== null);
-  alt.hidden = done || (skip ? false : !!moving || tire || (S.easy ? !lastMove() : false)); text(alt, skip ? 'Skip' : S.easy ? 'Watch again' : 'Ask for a light check');
+  alt.hidden = done || (skip ? false : !!moving || (S.easy ? !lastMove(j) : tire)); text(alt, skip ? 'Skip' : S.easy ? 'Watch again' : 'Ask for a light check');
 }
 let next = null; $('deckNext').addEventListener('click', e => { next?.(); });
 
@@ -194,7 +193,7 @@ function label(id, x, y, txt, cls, press, release) {
   b._go = press; b._rel = release; b._seen = true;
   if (!/go|nut/.test(cls) && x > innerWidth - R.world.free.right - 40 - txt.length * 8) cls += ' flip';                // no room on the right: the text goes on the left
   cls = 'lab ' + cls; if (b.className !== cls) b.className = cls;
-  text(b.lastChild, txt); attr(b, 'aria-label', id.startsWith('nut') ? `Wheel nut ${txt}` : txt);
+  text(b.lastChild, txt); attr(b, 'aria-label', /^nut\d/.test(id) ? `Wheel nut ${txt}` : txt);
   b.disabled = !press; b.hidden = false; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
 }
 // six nuts, always far enough apart to click. A little tight: spread them out. Side-on or hidden behind the truck: a wheel face beside it, as you see it standing at the wheel
@@ -238,13 +237,13 @@ function labels(m) {
         () => { if (S.easy ? mine && !hookMoving() : !s.done || s.id === 'chain') act(D[s.id] || s.id, s.arg); });   // Normal: clicking a hooked chain takes it off again
     }
   }
-  const spots = m === 'tire' && (S.easy || S.tire.lowered) ? w.tire.spots().map(([id, txt, x, y, z]) => [id, txt, w.screen(x, y, z)]) : [], ring = nutRoom(spots.filter(s => s[0].startsWith('nut')));
+  const spots = m === 'tire' ? w.tire.spots(S.easy).map(([id, txt, x, y, z]) => [id, txt, w.screen(x, y, z), z]) : [], ring = nutRoom(spots.filter(s => /^nut\d/.test(s[0])));
   nutRing.hidden = !ring; if (ring) nutRing.style.transform = `translate(${ring[0].toFixed(1)}px,${ring[1].toFixed(1)}px)`;
-  for (const [id, txt, q] of spots) {
+  for (const [id, txt, q, z] of spots) {
     if (!q) continue;
-    if (id === 'info') { label(id, q[0], q[1], txt, 'info', null); continue; }
-    if (id.startsWith('nut')) { const i = +id.slice(3), done = S.tire.torqued.includes(i) && w.tire.A.tq >= STAR_ORDER.indexOf(i) + 0.9; label(id, q[0], q[1], S.easy || done ? txt : '', `nut ${done ? 'done' : S.easy && +txt === S.tire.torqued.length + 1 ? 'cur' : ''}`, () => { if (S.easy) $('hkGo').click(); else tireAct('torque', i); }); continue; }
-    label('tire' + id, q[0], q[1], txt, 'cur', () => $('hkGo').click());
+    if (/^nut\d/.test(id)) { const i = +id.slice(3), done = S.tire.torqued.includes(i) && w.tire.A.tq >= STAR_ORDER.indexOf(i) + 0.9; label(id, q[0], q[1], S.easy || done ? txt : '', `nut ${done ? 'done' : S.easy && +txt === S.tire.torqued.length + 1 ? 'cur' : ''}`, () => { if (S.easy) $('hkGo').click(); else tireAct('torque', i); }); continue; }
+    if (S.easy) { const F = w.free; if (z * w.camera.position.z > 0 && q[0] > 20 && q[0] < W - F.right - 20 && q[1] > F.top && q[1] < innerHeight - F.bottom - 14) label('tire' + id, q[0], q[1], txt, 'cur', () => $('hkGo').click()); continue; }          // Easy: only when you can see the part
+    const F = w.free; label('tire' + id, Math.max(F.left + 16, Math.min(W - F.right - 16, q[0])), Math.max(F.top + 16, Math.min(innerHeight - F.bottom - 18, q[1])), txt, 'named', () => tirePart(id));
   }
   for (const b of pool.values()) if (!b._seen) b.hidden = true;
 }
@@ -255,10 +254,10 @@ function screen(m) {
   next = null;
   if (m === 'tire') {
     const T = S.tire, A = RIG().A, now = RIG().playing(), s = pend?.s || TIRE_JOB.now(), six = v => Math.min(6, Math.max(1, Math.ceil(v)));
-    const n = T.lowered ? [String(Math.floor(A.tq + 0.1)), 'of 6', 'nuts tight'] : [(Math.max(0, (T.lift - 0.35) / 0.65) * 6).toFixed(1), 'cm', 'tire off the ground'];
+    const cm = now === 'jack' || now === 'lower', n = now === 'torque' ? [String(Math.floor(A.tq + 0.1)), 'of 6', 'nuts tight'] : cm ? [String(Math.round(RIG().clear() * 100)), 'cm', 'tire off the ground'] : [String(TIRE.filter(q => tireStepDone(q.k) && q.k !== now).length), `of ${TIRE.length}`, 'steps done'];
     if (TIRE_JOB.over()) { const e = T.errs; return [...n, 'Tire changed', (e.length ? `${e.length} mistake${e.length > 1 ? 's' : ''}. ${[...new Set(e)][0]}` : 'No mistakes.') + ' Stow the flat and the kit, then pull the blocks.']; }
-    const live = { break: `Nut ${six(A.brk)} of 6. Half a turn each, tire still on the ground.`, jack: T.goal === 1 && T.lift < 0.35 ? 'The jack comes up to meet the axle.' : 'Now it lifts. The tire leaves the ground.', lugsOff: `Nut ${six(A.off)} of 6, onto the tool bag.`,
-      swap: A.swap < 0.16 ? 'Pull the flat straight off the studs.' : A.swap < 0.5 ? 'Lay it down, out of the way.' : A.swap < 0.8 ? 'Roll the spare over and line up the holes.' : 'Push it straight onto the studs.', lugsOn: `Nut ${six(A.on)} of 6, by hand.`, torque: A.tq < 1 ? 'Nut 1 of 6.' : `Nut ${six(A.tq)} of 6: across from the last one.` }[now];
+    const live = { break: `Nut ${six(A.brk)} of 6. Half a turn each.`, set: A.jack < 0.7 ? 'Slide it under the axle, beside the flat.' : 'Turn it by hand until it touches the axle.', lugsOff: `Nut ${six(A.off)} of 6, onto the tool bag.`,
+      pull: A.swap < 0.14 ? 'Straight off the studs.' : 'Lay it down, out of the way.', hang: A.swap < 0.8 ? 'Roll it over and line up the holes.' : 'Straight onto the studs.', lugsOn: `Nut ${six(A.on)} of 6, by hand.`, lower: A.away > 0 ? 'The weight is on the tire. Take the jack away.' : '', torque: A.tq < 1 ? 'Nut 1 of 6.' : `Nut ${six(A.tq)} of 6: across from the last one.` }[now];
     if (!S.easy && !now) return [...n, 'Change the tire', T.lowered ? 'Tighten the nuts in the right order.' : 'You pick the order. Mistakes are counted.'];
     return [...n, s.title, live || s.why];
   }
@@ -291,7 +290,7 @@ function screen(m) {
   if (S.state === 'crash') { if (m === 'driver') next = ['Try again', restart]; return [...n, 'Contact', m === 'driver' ? S.crash.replace('Signal stop', 'Brake') : 'Press Restart to try again.', 'bad']; }
   if (S.edge && S.state === 'run') { next = ['Start again', restart]; return [...n, 'Edge of the yard', m === 'driver' ? S.edge === 'back' ? 'Pull ahead to get back in.' : 'Back up to get back in.' : 'Signal the other way to get back in.', 'warn']; }
   const cue = m === 'driver' && R.world.cue;
-  if (cue && cue.sig !== 'none') return [...n, 'Spotter: ' + { back: 'come back', slow: 'slow', stop: 'stop', left: 'hitch left', right: 'hitch right', fwd: 'pull ahead' }[cue.sig], cue.why.replace(' — ', ' for '), cue.sig === 'stop' ? 'good' : ''];
+  if (cue && cue.sig !== 'none') return [...n, 'Spotter: ' + { back: 'come back', slow: 'slow', stop: 'stop', left: 'hitch left', right: 'hitch right', fwd: 'pull ahead' }[cue.sig], cue.why.replace(' — ', ' for ').replace(/^Come back\. /, ''), cue.sig === 'stop' ? 'good' : ''];
   if (m === 'driver' && S.state === 'run') return [...n, 'Back up to the trailer', 'Watch the spotter in your left mirror.'];
   return [...n, $('stMsg').textContent, HAND.on && S.state === 'run' ? $('camSub').textContent : $('stSub').textContent];
 }

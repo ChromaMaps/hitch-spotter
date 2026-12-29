@@ -208,7 +208,7 @@ export function makeChock() {
   return shadows(g);
 }
 export function makeWrench() {                               // wheel wrench from the truck kit; socket opening at z = 0, bar along +x
-  const g = new THREE.Group(), W = phys('#33383d', { metalness: 0.75, roughness: 0.4 });
+  const g = new THREE.Group(), W = phys('#a3abb1', { metalness: 0.75, roughness: 0.38 });
   g.add(tube([0, 0, 0], [0, 0, 0.045], 0.0185, W, 28), tube([0, 0, 0.045], [0, 0, 0.075], 0.0125, W, 20));
   const c = new THREE.CatmullRomCurve3([[0, 0, 0.07], [0.004, 0, 0.088], [0.022, 0, 0.098], [0.06, 0, 0.1], [0.4, 0, 0.1]].map(p => new THREE.Vector3(...p)));
   g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 50, 0.0095, 14), W));
