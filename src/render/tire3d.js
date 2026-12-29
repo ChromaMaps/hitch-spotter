@@ -102,8 +102,6 @@ export function makeTireRig(scene, truck) {
   }
   /** Finish the motion that is playing. */
   function skip() { quiet = true; for (let i = 0; i < 8; i++) update(40); quiet = false; }
-  /** Play a finished move again, from its start. */
-  function replay(k) { const was = { chock: ['chock', 0], break: ['brk', 0], set: ['jack', 0], lugsOff: ['off', 0], pull: ['swap', 0], hang: ['swap', 0.5], lugsOn: ['on', 0] }[k]; if (was && !playing()) A[was[0]] = was[1]; }
   /** How far the wheel on this corner is off the ground, in metres. */
   const clear = () => { const T = S.tire; return Math.max(0, lerp(T.swapped ? 0 : -FLAT_SAG, CLEAR, sm(T.lift)) + (T.swapped ? 0 : FLAT_SAG)); };
   // where each part is now: [text, x, y, z] in world space (y up)
@@ -116,12 +114,11 @@ export function makeTireRig(scene, truck) {
     spare: () => ['Spare', holder.good.position.x, holder.good.position.y + 0.12, holder.good.position.z],
   };
   const OF = { chock: 'blocks', break: 'nuts', set: 'jack', jack: 'jack', lugsOff: 'nuts', pull: 'flat', hang: 'spare', lugsOn: 'nuts', lower: 'jack', torque: 'nuts' };
-  /** Labels for the parts: [id, text, x, y, z]. Easy: the one part you need next. Normal: every part you can still use. After lowering: the six nuts. */
-  function spots(easy) {
+  /** Pointers to the parts: [id, text, x, y, z]. The one part the next step is about; after lowering, the six nuts in star order. */
+  function spots() {
     const T = S.tire, out = []; if (!T || T.done || playing() && playing() !== 'torque') return out;
     if (T.lowered) { for (let i = 0; i < 6; i++) { const [x, y] = lugAt(i); out.push(['nut' + i, String(STAR_ORDER.indexOf(i) + 1), ...lip(x * 1.62, y * 1.62)]); } return out; }
-    const ids = easy ? [OF[tireNextStep()?.k]] : ['blocks', 'nuts', 'jack', 'flat', 'spare'].filter(k => !(k === 'blocks' && T.chocked || k === 'flat' && T.pulled || k === 'spare' && T.swapped));
-    for (const k of ids) out.push([k, ...PART[k](T)]); return out;
+    const k = OF[tireNextStep()?.k]; if (k) out.push([k, ...PART[k](T)]); return out;
   }
-  return { update, spots, playing, skip, replay, clear, A, finished: () => !!S.tire?.done && A.tq >= 6 };
+  return { update, spots, playing, skip, clear, A, finished: () => !!S.tire?.done && A.tq >= 6 };
 }

@@ -168,20 +168,6 @@ function tireAct(action, nut) {
   return false;
 }
 
-/** Normal: you click a part, and it does the next thing that part can do. */
-function tirePart(id) {
-  const t = S.tire; if (!t || t.goal != null) return false;
-  if (id === 'blocks') return tireAct('chock');
-  if (id === 'flat') return tireAct('pull');
-  if (id === 'spare') return tireAct('hang');
-  if (id === 'jack') return tireAct(!t.set ? 'set' : t.lift < 0.96 ? 'raise' : 'drop');
-  if (id === 'nuts') {
-    if (t.lugsOn) { tireErr(t, 'Lower the truck onto the spare before the final tightening.'); return false; }
-    return tireAct(!t.broken ? 'break' : t.lugsOff ? 'lugsOn' : 'lugsOff');
-  }
-  return false;
-}
-
 /** Undo the last step. Never counts as a mistake. */
 function tireBack(all = false) {
   const t = S.tire; if (!t || t.goal != null) return false;
@@ -225,4 +211,4 @@ function tireStep(dt) {
   }
 }
 
-export { STAR_ORDER, TIRE_STEPS, tireBack, initTire, tireAct, tirePart, tireNextStep, tireSkip, tireStep, tireStepDone };
+export { STAR_ORDER, TIRE_STEPS, tireBack, initTire, tireAct, tireNextStep, tireSkip, tireStep, tireStepDone };

@@ -8,9 +8,9 @@ Training simulator for field crews: spot a truck back to a trailer, drive it you
 - **Drive it yourself:** back the pickup to the trailer from the driver's seat with live mirrors, a rear camera on the dash, and an AI spotter in the left mirror. Optional webcam head tracking lets you look around the cab.
 - **Hook up the trailer:** jack, latch, pin, lift test, stow, cross the chains, receiver pin, cord, light check. Out-of-order steps and pinch points are logged as mistakes.
 - **Back the trailer:** straight back, or 90 degrees into a bay on the driver's side or the blind side, using two large live tow mirrors. The wheel stays where you leave it. In Easy a coach talks you through each stage, and a gauge shows where the wheel should be. Cones you hit are counted.
-- **Change a tire:** with the kit stored in a Chevrolet or Ford pickup: scissor jack, handle, wheel wrench and wheel blocks. Ten steps with one move each, like the hookup. In Normal you click the parts yourself. Six camera angles, Skip and Watch again.
+- **Change a tire:** with the kit stored in a Chevrolet or Ford pickup: scissor jack, handle, wheel wrench and wheel blocks. Ten steps with one move each, like the hookup. Six camera angles, Skip and Play all.
 
-**Easy** shows each step. **Normal** hides the steps and counts mistakes.
+The hookup and the tire change are numbered steps to watch: play them all, or click any step. For the other jobs, **Easy** starts lined up with coaching and **Normal** starts off line.
 
 The webcam video stays on the computer.
 

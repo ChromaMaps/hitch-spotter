@@ -157,7 +157,7 @@ function poseScene(dt, kind) {
   const th = towOn ? { ...S.hook, L: 0.13, latched: true, pinned: true, stowed: true, chainD: 'P', chainP: 'D', cord: true } : S.hook;
   const tg = towOn ? { ...g, d: 0.10, foot: 0.22, tz: 0 } : g;
   const was = { ...trailer.M }, snap = !hookOn() || S.hook !== hookShown || skip > 0; if (skip) skip--; hookShown = S.hook;                 // a new hookup starts from rest, without playing the old one backwards
-  trailer.update(th, tg, ends, lamp, dt, snap); trailer.tint(guideKey === 'hook:chains' && S.easy && !snap ? 1 : 0, dt);
+  trailer.update(th, tg, ends, lamp, dt, snap); trailer.tint(guideKey === 'hook:chains' && !snap ? 1 : 0, dt);
   if (!snap) for (const [k, at, s] of [['latch', 0.8, 'latch'], ['pin', 0.16, 'nut'], ['pin', 0.78, 'pin'], ['stow', 0.95, 'clunk'], ['chainD', 0.16, 'chain'], ['chainD', 0.97, 'latch'], ['chainP', 0.16, 'chain'], ['chainP', 0.97, 'latch'], ['cord', 0.95, 'plug']]) if ((was[k] < at) !== (trailer.M[k] < at)) emit('sound', s);
   towBay.visible = towOn;
   bayCones.forEach((g, i) => {
@@ -210,7 +210,6 @@ function pickGuide() {
   if (isTire || hookOn()) {
     const job = isTire ? S.tire : h; if (job !== guideJob) { guideJob = job; guideLast = want = ''; }
     if (isTire && HC.tire !== 'close') return 'tire:v-' + HC.tire;
-    if (!S.easy) return isTire ? 'tire:all' : 'hook:all';                                              // Normal: one view of the whole job
     const next = isTire ? tireNextStep()?.k : STEPS.find(s => !stepDone(s.k))?.k;
     const now = isTire ? tire.playing() : h.lightT >= 0 ? 'lights' : trailer.playing(h) || (h.goal != null || h.then ? h.then === 'stow' ? 'stowed' : h.then ? 'liftTest' : next : '');
     if (now) want = '';

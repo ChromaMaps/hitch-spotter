@@ -242,5 +242,5 @@ export function makeTrailer() {
     for (const [q, k, on] of [['latch', 'latched', h.latched], ['pin', 'pinned', h.pinned], ['stow', 'stowed', h.stowed], ['chainD', 'chains', h.chainD === 'P'], ['chainP', 'chains', h.chainP === 'D'], ['cord', 'cord', h.cord]]) if (M[q] !== (on ? 1 : 0)) return k;
     return '';
   }
-  return { root, update, wheels, M, tint, playing, replay: q => { for (const k of q === 'chain' ? ['chainD', 'chainP'] : [q]) M[k] = 0; } };
+  return { root, update, wheels, M, tint, playing };
 }
